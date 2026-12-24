@@ -57,6 +57,20 @@ const lowerDrowner=observation('maelstroms_eye',{
 });
 export const lowerDrownerLevel=lowerDrowner[0];
 
+// The export summary includes 250 tooltip values, with 101 skipped
+// counter increments. Only 83 complete rows survived the paste. Their
+// spell averages and overkill give post-Curse HP via 237 Poison ticks.
+// Infer Ward from opening spell damage and the contemporaneous profile.
+export const shaperLog237=Object.freeze({
+  strength:571575,hits:237,fights:250,completeRows:83,
+  avgHit:276.4439718630484e15,minHit:271.13295578356614e15,maxHit:281.87897964645174e15
+});
+const midShaper=observation('worldshapers_domain',{
+  ...shaperLog237,hp:1.1997639144e79,curse:12,mitigation:.993555284950493,
+  playerFocus:83184049780389.31,playerWard:6330448939926425,
+  enrage:enrageLimit(0,0),reckless:5,resistance:239
+});
+
 // The larger export contains the first 123 fights. Only 385 rows are new.
 // These are the observed fight averages, with no imputation for counter gaps.
 export const drownerLog=Object.freeze({
@@ -100,7 +114,7 @@ const worldshaper = [
   [300050,2.37e51,6.304e11], [301000,2.20e51,8.937e11,3.936e17],
   [310000,4.32e51,5.928e12,6.749e17], [320000,2.45e52,1.806e13,1.22e18],
   [325000,6.76e52,2.727e13,1.628e18], [350000,1.95e55,1.151e14,6.702e18],
-  [400000,4.90e60,6.332e14,1.332e20], [600000,3.38e83,1.807e16,9.9e24],
+  [400000,4.90e60,6.332e14,1.332e20], midShaper, [600000,3.38e83,1.807e16,9.9e24],
   observation('worldshapers_domain',{
     strength:650120,hp:1.49e88,curse:12,mitigation:.9174,playerFocus:2.7881825666176455e15,
     playerWard:3.414111776307633e16,hits:258,enrage:enrageLimit(0,0),avgHit:17.51e18,reckless:5,resistance:199

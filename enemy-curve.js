@@ -1,5 +1,5 @@
 import {calculateEnemyStats,convertAttack,drownerAttack,drownerAttack260,drownerLog260,
-  drownerHPGrowth,drownerLevel,lowerDrownerLevel,worldburnerLevel} from './estimates.js?v=4';
+  drownerHPGrowth,drownerLevel,lowerDrownerLevel,shaperLog237,worldburnerLevel} from './estimates.js?v=5';
 
 // Only used by the automatic forecast. Keep calculateEnemyStats strict so
 // independent checks can still distinguish measurements from extensions.
@@ -101,7 +101,7 @@ function extendBoss(zone,name,fit,low,high,nextSample) {
     return {...stats,level,rawAttack:convertAttack(stats.rawAttack,source,zone)};
   };
   const shaper=zone==='worldshapers_domain';
-  const below=[400000,lowerDrownerLevel,600000].map(shared);
+  const below=[400000,lowerDrownerLevel,shaperLog237.strength,600000].map(shared);
   if(!shaper)below.push(shared(650120),{...fit(low,0),level:low});
   const above=nextSample?[{...fit(high,0),level:high},shared(nextSample)]:[];
   return (level,curse)=>{
@@ -111,13 +111,16 @@ function extendBoss(zone,name,fit,low,high,nextSample) {
     const i=points.findIndex(point=>point.level>=level);
     const stats=i<=0?shared(level):points[i].level===level?points[i]:betweenSamples(level,points[i-1],points[i]);
     const {baseEnemyHP,enemyWard,rawAttack}=stats;
-    const localSample=zone==='maelstroms_eye' && level===lowerDrownerLevel;
+    const log=shaper && level===shaperLog237.strength?shaperLog237:null;
+    const localSample=!!log || (zone==='maelstroms_eye' && level===lowerDrownerLevel);
     const nearby=level>400000 && level<600000;
     return {baseEnemyHP,enemyHP:baseEnemyHP*.8**curse,enemyWard,rawAttack,enemyFocus:.616*level**1.4,
       provisional:true,extrapolated:!localSample,
-      source:name+(localSample?' · one measurement':' · shared boss estimate'),
-      projectionNote:nearby
-        ? 'Provisional estimate using one Worlddrowner fight at 465,400 and Worldshaper data at 400,000 and 600,000. Check your fight before moving up.'
+      observationLog:log,
+      source:name+(log?' · 250 logged fights':localSample?' · one measurement':' · shared boss estimate'),
+      projectionNote:log?'Worldshaper damage was measured at 571,575. Higher strengths are estimates.':
+        nearby
+        ? 'Provisional estimate using Worlddrowner at 465,400 and Worldshaper data including 250 fights at 571,575. Check your fight before moving up.'
         : 'Provisional '+name+' estimate. This range uses measurements from other bosses. Check your fight before moving up.'};
   };
 }

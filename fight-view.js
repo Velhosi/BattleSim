@@ -40,7 +40,21 @@ function enrageSummary(c) {
 
 function logComparison(s) {
   const m=s.model, log=m.benchmark;
-  if(!log)return m.fitted && m.customRanges?'<button type="button" class="text-btn" data-act="auto-spread">Restore automatic ranges</button>':'';
+  if(!log) {
+    const reset=m.fitted && m.customRanges?'<button type="button" class="text-btn" data-act="auto-spread">Restore automatic ranges</button>':'';
+    const ref=m.base?.observationLog;
+    if(!ref)return reset;
+    const f=m.base.fight;
+    const high=m.encounter(ref.strength,m.before,0,ref.maxHit/ref.avgHit-1,'summary');
+    const highResult=high.win?`${compact(high.health)} HP left. Another hit would deal about ${compact(high.nextHit)}.`:
+      high.win===false?`defeat on hit ${fmt(high.hits)}.`:'turn limit reached.';
+    return `<details class="battle-log" open>
+      <summary>${fmt(ref.fights)} fights at Worldshaper #${fmt(ref.strength)}</summary>
+      <p>The reference build took ${ref.hits} hits in every recorded fight. Damage per hit averaged ${compact(ref.avgHit,3)}. Fight averages ranged from ${compact(ref.minHit)} to ${compact(ref.maxHit)}.</p>
+      <p>Your normal replay at this strength takes ${f.hits} hits averaging ${compact(f.avgHit,3)}.</p>
+      <p>With normal spells and ${pct(ref.maxHit/ref.avgHit)} incoming damage, your replay shows ${highResult} The stress tests can go beyond this range.</p>
+    </details>`+reset;
+  }
   const active=s.player.Enemy;
   const score=(name,width)=>{
     const result=m.test(active,m.before,width,log.spread);

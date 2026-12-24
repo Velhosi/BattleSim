@@ -1,11 +1,11 @@
 import {elements, items, zones} from './data.js';
 import {defaultSize, quantity, battle, manaState, conduitLogCost, cost, mobGain, compareEfficiency} from './model.js';
 import {icon, fmt, compact, md, esc, cap, groupNames, choice} from './ui.js';
-import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=4';
-import {profileModel} from './profile-model.js?v=4';
+import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=5';
+import {profileModel} from './profile-model.js?v=5';
 import {autoReadings} from './auto-stats.js';
 import {reportSettings} from './profile-settings.js';
-import {enemyRanges} from './enemy-curve.js?v=4';
+import {enemyRanges} from './enemy-curve.js?v=5';
 import {makeProjection} from './combat.js?v=4';
 
 export function playerStatus(s) {
@@ -254,20 +254,31 @@ export function pinnacleCard(s) {
   const equipped=s.player.gear.pieces;
   const have=id=>equipped.filter(item=>item.ids.includes(id)).length;
   const stats=Object.entries(p.counts).filter(([id,n])=>n||have(+id)).sort((a,b)=>b[1]-a[1]);
-  const changes=p.pieces.map(item=>{
+  const swaps=[];
+  const targets=p.pieces.map(item=>{
     const before=equipped.find(o=>o.slot===item.slot).ids;
     const added=item.ids.filter(id=>!before.includes(id)), removed=before.filter(id=>!item.ids.includes(id));
-    return added.length?`<div class="gear-swap"><b>${slots[item.slot]}</b> ${removed.map(i=>names[i]).join(', ')} → <span class="positive">${added.map(i=>names[i]).join(', ')}</span></div>`:'';
-  }).filter(Boolean);
+    if(added.length)swaps.push(`<div class="gear-swap"><b>${slots[item.slot]}</b> ${removed.map(i=>names[i]).join(', ')} → <span class="positive">${added.map(i=>names[i]).join(', ')}</span></div>`);
+    // Show every target, including retained lines. Common boosts appear
+    // first to make it easy to compare the eight items column by column.
+    const ids=[...item.ids].sort((a,b)=>p.counts[b]-p.counts[a] || a-b);
+    const line=id=>{
+      const change=added.includes(id),action=change?'Add':'Keep';
+      return `<span class="${change?'positive font-medium':'text-zinc-300'}" title="${action} ${names[id]}"><span class="sr-only">${action} </span>${names[id]}</span>`;
+    };
+    return `<li><b>${slots[item.slot]}</b>${ids.map(line).join('')}</li>`;
+  });
   return `${heading}
     <div class="result-number">${levelLabel(s.model,p)}${deltaLabel(s.model,p)}</div>
-    <div class="text-xs text-zinc-400">Gear only · Current shard ranks</div>
+    <div class="text-xs text-zinc-400">Win limit · Gear only · Current shard ranks</div>
     <div class="grid grid-cols-2 gap-x-5 gap-y-2 py-4 text-[13px]">
     ${stats.map(([id,n])=>`<div class="between"><span>${names[id]}</span><b class="${have(+id)!==n?'text-violet-300':'text-zinc-200'}">${n}</b></div>`).join('')}
     </div>
-    <div class="gear-swaps">${changes.length?changes.join(''):'Your equipped setup matches the best level found.'}</div>
-    <details><summary>View all eight pieces</summary>
-      ${p.pieces.map(item=>`<div class="gear-swap"><b>${slots[item.slot]}</b> ${item.ids.map(i=>names[i]).join(' · ')}</div>`).join('')}
+    <div class="between mb-1 text-xs"><b>Target stats</b><span class="text-zinc-300">Keep${swaps.length?' · <span class="positive font-medium">Add</span>':''}</span></div>
+    <ul class="gear-targets" aria-label="Three target stats per item">${targets.join('')}</ul>
+    ${swaps.length?'':'<p>Your equipped setup matches the best level found.</p>'}
+    <details><summary>${swaps.length?'View changes only':'About this setup'}</summary>
+      ${swaps.join('')}
       <p>Best result found for your rolls and current build. Other stats and prefixes stay fixed. Reroll costs are excluded.</p>
     </details>`;
 }

@@ -1,6 +1,6 @@
-import {drownerLog,drownerLog260,estimateEncounter,incomingScale,simulateBattle} from './estimates.js?v=4';
+import {drownerLog,drownerLog260,estimateEncounter,incomingScale,simulateBattle} from './estimates.js?v=5';
 import {enemyHitMultiplier,evaluator,manaState,scenarioFor} from './model.js';
-import {enemyCurve,enemyRanges} from './enemy-curve.js?v=4';
+import {enemyCurve,enemyRanges} from './enemy-curve.js?v=5';
 import {autoReadings} from './auto-stats.js';
 import {projectionRange,validSpreads} from './combat.js?v=4';
 
