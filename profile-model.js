@@ -1,0 +1,114 @@
+import {drownerLog,drownerLog260,estimateEncounter,incomingScale,simulateBattle} from './estimates.js';
+import {enemyHitMultiplier,evaluator,manaState,scenarioFor} from './model.js';
+import {enemyCurve,enemyRanges} from './enemy-curve.js';
+import {autoReadings} from './auto-stats.js';
+import {projectionRange,validSpreads} from './combat.js';
+
+// Search in single levels, even when upgrades use a coarser mob step.
+// A death on the same hit is a defense limit, not an extra attack.
+function nextAttack(level,maxLevel,encounter,build) {
+  const replay=n=>encounter(n,build,0,0,'summary');
+  const current=replay(level);
+  if(!current.win)return null;
+  let lo=level,hi=maxLevel+1;
+  while(hi-lo>1) {
+    const mid=Math.floor((lo+hi)/2), f=replay(mid);
+    if(f.win && f.hits<=current.hits)lo=mid;
+    else hi=mid;
+  }
+  if(hi>maxLevel)return null;
+  const next=replay(hi);
+  if(next.hits<=current.hits)return null;
+  return {level:lo,hits:current.hits,nextHits:next.hits,fatal:next.win===false};
+}
+
+// Fresh player totals, zone and selected mob determine the entire replay.
+// Do not infer a win or a safety margin from a player having selected a mob.
+export function profileModel(player,settings={}) {
+  const {step=25}=settings;
+  const c=player.combat, level=player.Enemy;
+  if(!Number.isInteger(step)||step<1||step>1000||!validSpreads(settings.spread??1,settings.incomingSpread??1))return null;
+  const enemy=c && enemyCurve(player.Zone,level,c.curse);
+  if(!enemy)return null;
+  const {element,enemy:target}=scenarioFor(player);
+  const readings={...settings,...autoReadings(player,settings),element,enemy:target};
+  const base=estimateEncounter(player,{...readings,incomingHit:0,rawAttack:0},level,enemy);
+  if(!base.fight || !base.incoming || !base.effectiveWard || !base.effectiveFocus ||
+      !Number.isFinite(base.costPerRound))return null;
+  // The incoming margins cover fight averages at the nearest measured
+  // strength. The narrower spell range is only supported for sustained
+  // fights with the observed mechanics through the last checked hit transition.
+  const benchmark=player.Zone==='maelstroms_eye' && c.sagittarius && base.fight.hits>c.enrage
+    ? (Math.abs(level-drownerLog.strength)<=Math.abs(level-drownerLog260.strength)?drownerLog:drownerLog260) : null;
+  const calibrated=Boolean(benchmark && level>=drownerLog.strength && level<=717633 &&
+    base.fight.hits>=drownerLog.hits && base.fight.hits<=drownerLog260.hits+1 &&
+    base.overflow>0 && base.advantage && c.staff===base.element &&
+    c.enrage===201 && c.aries && c.raging===2 && c.reckless===5 && c.curse===13 && c.poison===13);
+  // Largest absolute per-fight spell residual vs the two saved builds
+  // was 0.00284%. Round up to half a basis point for this local fit.
+  const defaultSpread=calibrated ? .005 : 1;
+  const spread=settings.spread??defaultSpread;
+  const incomingSpread=settings.incomingSpread??(benchmark && (settings.spread==null || spread===1) ? benchmark.spread : spread);
+  const customRanges=Boolean(benchmark && (spread!==defaultSpread || incomingSpread!==benchmark.spread));
+  const playerWard=100*base.effectiveWard/(base.effectiveWard+enemy.enemyFocus);
+  const enemyWard=100*enemy.enemyWard/(enemy.enemyWard+base.effectiveFocus);
+  Object.assign(readings,{playerWard,enemyWard});
+  const initial={...readings,extraConduit:0};
+  const current=evaluator(player,initial)({});
+  const evaluate=evaluator(player,readings);
+  const mana=manaState(player,initial);
+  // Anchor the steps at the exact API mob so +25 always means one game step.
+  const [floor,limit]=enemyRanges[player.Zone];
+  const minLevel=level-Math.floor((level-floor)/step)*step;
+  const maxLevel=level+Math.floor((limit-level)/step)*step;
+  const hp=base.maxHP+base.shieldSize;
+  const spell=base.spellDamage*(base.effectiveFocus+base.enemyWard)/base.effectiveFocus;
+  const coefficient=player.TotalBoosts[51]||0;
+  const shieldRank=player.BaseBoosts[24]||player.TotalBoosts[24]||0;
+  function build(f,after=true) {
+    const maxMana=base.maxMana*f.manaPool;
+    const costPerRound=base.costPerRound*f.manaDemand*.96**(after?settings.extraConduit||0:0);
+    const manaRestored=costPerRound*2**Math.min(0,f.sustain);
+    const maxHP=base.maxHP*f.hp;
+    const shieldSize=shieldRank?base.shieldSize*f.shield*100/shieldRank:base.maxMana*player.Level*f.shield;
+    const curse=after?(settings.testCurse??c.curse):c.curse;
+    const power=f.rawDamage*(1+coefficient*Math.max(0,f.sustain))/(1+coefficient*Math.max(0,mana.observed));
+    return {power,curseRatio:.8**(curse-c.curse),maxHP,maxMana,shieldSize,costPerRound,manaRestored,
+      focus:base.effectiveFocus*f.focus,ward:base.effectiveWard*f.wardRatio,resistance:f.resistance,
+      healing:base.healing*f.heal,heal:base.healing*f.heal/hp,durability:(maxHP+shieldSize)/hp,
+      mitigation:f.mitigation};
+  }
+  // Cache only per-strength enemy data, never a player's upgraded state.
+  const enemies=new Map([[level,enemy]]);
+  const received=incomingScale(player);
+  function encounter(level,b,outgoing=0,incoming=0,trace=false) {
+    if(!enemies.has(level))enemies.set(level,enemyCurve(player.Zone,level,c.curse));
+    const e=enemies.get(level);
+    if(!e)throw Error('Strength outside the supported range.');
+    // Apply equipped modifiers once. b.resistance only covers new ranks.
+    const opening=e.rawAttack*received*e.enemyFocus/(b.ward+e.enemyFocus)*b.resistance*(1+incoming);
+    const roundDamage=spell*base.spellsPerRound*b.power*b.focus/(b.focus+e.enemyWard)*(1+outgoing);
+    const enemyHP=e.enemyHP*b.curseRatio;
+    const fight=simulateBattle({...b,enemyHP,incoming:opening,roundDamage,spellsPerRound:base.spellsPerRound},c,trace===true);
+    if(!trace)return Boolean(fight.win);
+    const nextHit=opening*enemyHitMultiplier(c,fight.hits+1);
+    return {...fight,enemyHP,nextHit,health:fight.hp,shieldAndHp:b.maxHP+b.shieldSize};
+  }
+  const range=projectionRange({minLevel,maxLevel,minStrength:floor,maxStrength:limit,step,spread,incomingSpread,encounter,
+    before:build(current,false),purchaseBefore:build(evaluate({})),build});
+  // The gear optimizer includes the current enemy Ward and mana adjustment
+  // in its preliminary score. Undo those two factors before replaying, so
+  // each target uses its own Focus check and available mana each round.
+  function projectGear({damage,health,ward,pool,rate,time,focus},atLeast) {
+    const sustain=mana.observed+Math.log2(pool/rate);
+    const rawDamage=damage*(1-enemyWard/100*(1-1/focus))*mana.factor(mana.observed)/mana.factor(sustain);
+    const candidate=build({...current,rawDamage,sustain,focus,hp:health,heal:health,wardRatio:ward,
+      shield:current.shield*pool,manaDemand:rate*time,manaPool:pool},false);
+    if(atLeast!=null && (atLeast>maxLevel || !encounter(atLeast,candidate,-spread/100,incomingSpread/100)))return {level:null};
+    return range.ceiling(candidate);
+  }
+  const roundEdge=nextAttack(level,limit,encounter,range.before);
+  return {...range,fitted:true,benchmark,calibrated,defaultSpread,customRanges,roundEdge,referenceHits:base.fight.hits,base,readings,evaluate,
+    enemyWard,playerWard,projectGear,source:enemy.source,extrapolated:enemy.extrapolated,
+    projectionNote:enemy.projectionNote};
+}

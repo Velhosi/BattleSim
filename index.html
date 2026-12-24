@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://emilia-manarion-api.emilia-manarion-api.workers.dev; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#09090b">
+  <title>BattleSim · Manarion investment planner</title>
+  <link rel="icon" href="./mark.svg">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body class="bg-zinc-950 text-zinc-100 antialiased tabular-nums">
+  <header class="border-b border-zinc-800 bg-zinc-900/60">
+    <div class="wrap flex flex-wrap items-center gap-x-7">
+      <a class="py-3 text-lg font-semibold tracking-tight" href="#investments">BattleSim</a>
+      <nav aria-label="Main" class="order-last flex w-full items-stretch justify-between gap-3 sm:order-none sm:w-auto sm:gap-6"></nav>
+    </div>
+  </header>
+  <main class="wrap pb-6">
+    <form id="player-form" class="grid grid-cols-2 items-end gap-3 pt-5 sm:grid-cols-3 md:grid-cols-[1.4fr_1fr_1fr_1fr_auto]" autocomplete="off">
+      <label class="col-span-2 md:col-span-1">Player name or ID
+        <input id="player-name" name="name" maxlength="40" required placeholder="Enter a player" spellcheck="false">
+      </label>
+      <label>Wisdom potion<input id="wisdom" data-limit="999999" maxlength="16" placeholder="Tier"></label>
+      <label>Resonance potion<input id="resonance" data-limit="999999" maxlength="16" placeholder="Tier"></label>
+      <label>Mana Conduit<input id="conduit" data-limit="10000000" maxlength="16" placeholder="Level"></label>
+      <button class="btn primary" id="fetch-player" type="submit">Load player</button>
+    </form>
+    <div id="form-error" class="error" role="alert"></div>
+    <div id="profile" class="flex flex-wrap items-center gap-x-4 gap-y-2 py-4 text-xs text-zinc-400" aria-label="Manarion profile">Loading profile…</div>
+    <div id="notice" role="status"></div>
+    <div id="view"></div>
+    <noscript>Enable JavaScript to use BattleSim.</noscript>
+  </main>
+  <dialog aria-labelledby="dialogTitle"></dialog>
+  <div role="status" id="toast" hidden></div>
+</body>
+</html>

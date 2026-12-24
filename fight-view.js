@@ -1,0 +1,229 @@
+import {icon, compact, fmt, choice, esc, pct, md} from './ui.js';
+import {mobGain} from './model.js';
+import {compatibleReports} from './profile-settings.js';
+
+export function testScore(wins,total) {
+  return `${wins}/${total} ${total===1?'test':'tests'} passed`;
+}
+
+export function levelLabel(model, result,minimum=model.minLevel) {
+  if(result.level==null)return '&lt; '+fmt(minimum);
+  return (result.capped?'≥ ':'')+fmt(result.level);
+}
+export function deltaLabel(model,result,base=model.baseline) {
+  const gain=mobGain(base,result);
+  if(gain==null)return '';
+  return `<small class="${gain>0?'positive':gain<0?'negative':''}">${gain>0?'+':''}${fmt(gain)} ${Math.abs(gain)===1?'level':'levels'}</small>`;
+}
+
+function input(name,label,value,min,max,step=1) {
+  return `<label>${label}<input type="number" required name="${name}" min="${min}" max="${max}" step="${step}" value="${value}"></label>`;
+}
+export function reportDialog(s) {
+  return `<form id="report-form"><p>Use two wins at different strengths in the same zone, with the same pets, gear and spell. Copy the English battle text from the enemy name through the full Player and Enemy summaries.</p>
+    <p>Use the enemy HP exactly as shown. Curse has already reduced it. Choose fights without nullified attacks or resurrection.</p>
+    <label for="lower">First battle</label><textarea id="lower" name="lower" placeholder="Paste the first victory here" required maxlength="32000"></textarea>
+    <label for="higher">Second battle</label><textarea id="higher" name="higher" placeholder="Paste the second victory here" required maxlength="32000"></textarea>
+    ${input('ward','Your ward (%)',s.settings.playerWard,0,100,'any')}
+    <p>For abbreviated ward with many nines, 100 is a close approximation. The reports replace the saved calibration for ${esc(s.player.Name)} in this browser.</p>
+    <div class="error" role="alert" id="report-error"></div>
+    <button class="btn primary wide">Use these battles</button></form>`;
+}
+
+function enrageSummary(c) {
+  const pieces=c.relentlessPieces,nodes=c.relentlessNodes;
+  const split=Number.isInteger(pieces) && Number.isInteger(nodes)
+    ? `200 base + ${pieces} Relentless gear ${pieces===1?'piece':'pieces'} × 5 + ${nodes} star ${nodes===1?'node':'nodes'} × 1`
+    : 'Each Relentless piece adds 5 rounds and each star node adds 1.';
+  return `<p><strong>Enrage after round ${fmt(c.enrage)}</strong><br>${split}</p>`;
+}
+
+function logComparison(s) {
+  const m=s.model, log=m.benchmark;
+  if(!log)return '';
+  const active=s.player.Enemy;
+  const score=(name,width)=>{
+    const result=m.test(active,m.before,width,log.spread);
+    const worst=result.worst;
+    return `<div><dt>${name} ±${width}%</dt><dd>${result.wins}/${result.total} · ${worst.win?worst.hits+' hits':'lost on hit '+worst.hits}</dd></div>`;
+  };
+  return `<details class="battle-log" ${m.calibrated?'open':''}>
+    <summary>${fmt(log.fights)} fights at Worlddrowner #${fmt(log.strength)}</summary>
+    <p>All ${fmt(log.fights)} recorded fights were wins with ${log.hits} hits. Average enemy damage varied from ${pct(log.minHit/log.avgHit)} to ${pct(log.maxHit/log.avgHit)} around ${compact(log.avgHit,3)}. Individual hits can vary more.</p>
+    <div class="between text-xs text-zinc-400">Mean HP left <b class="text-zinc-200">${compact(log.meanHP,3)}</b></div>
+    <div class="between mt-1 text-xs text-zinc-400">Lowest HP left <b class="text-zinc-200">${compact(log.minHP)}</b></div>
+    ${m.calibrated?`<h3>Current build at ${fmt(active)}</h3>
+      <p>Spell damage shifted by ${log.spellDrift.toFixed(6)}% in the log. Both checks use ±${fmt(log.spread)}% enemy damage.</p>
+      <dl class="my-2">${score('Spells',m.defaultSpread)}${score('Spells',1)}</dl>
+      <p>Hit counts show the toughest test. The smaller range covers the spell errors in both logs. The wider test allows more room for model error.</p>`:
+      '<p>The measured spell range only applies to similar builds and strengths. The wider default allows for model error.</p>'}
+    <div class="grid justify-items-start gap-2">
+      ${m.customRanges?'<button type="button" class="text-btn" data-act="auto-spread">Restore automatic ranges</button>':''}
+      ${m.calibrated && m.spread!==1?'<button type="button" class="text-btn" data-act="stress-spread">Test ±1% spell damage</button>':''}
+      <button type="button" class="text-btn" data-act="log-spread">Set spells to 0% and enemy to ±${fmt(log.spread)}%</button>
+    </div>
+  </details>`;
+}
+
+function controls(s) {
+  const m=s.model, c=m.fitted?s.player.combat:s.calibration;
+  const curse=s.settings.testCurse??c.curse;
+  const same=curse===c.curse;
+  return `<aside class="combat-settings">
+    <form id="mob-form" class="panel encounter">
+      <h2>${icon('sliders')}Projection settings</h2>
+      <div class="fields">
+        ${input('spread','Your spells (±%)',m.spread,0,25,.001)}
+        ${input('incomingSpread','Enemy damage (±%)',m.incomingSpread,0,25,.1)}
+        ${input('step','Mob step',m.step,1,1000)}
+        ${input('testCurse','Curse rank',curse,0,100)}
+      </div>
+      <p>Each range tests the whole fight. Set either to 0 to hold that side steady.</p>
+      ${logComparison(s)}
+      <p>Current Curse rank ${c.curse}. ${same?'Enemy HP already includes Curse.':`Test enemy HP ×${(.8**(s.settings.testCurse-c.curse)).toPrecision(4)}. Other pet effects stay fixed.`} Use 0 to test without it.</p>
+      <button class="btn primary wide">Update simulation</button>
+      <button type="button" class="manual" data-act="manual">${icon('potion')}Potions &amp; Mana Conduit${icon('right',16)}</button>
+    </form>
+    <section class="panel reports">
+      <h2>${icon('guide')}${m.fitted?'Automatic simulation':'Battle reports'}</h2>
+      ${enrageSummary(c)}
+      ${m.fitted?`<p>${esc(m.source)} · ${fmt(m.minStrength)}–${fmt(m.maxStrength)}. The current mob and combat stats come from this profile.</p>
+      <p>${m.base.shieldSize?'Shield '+compact(m.base.shieldSize)+' · ':''}Mana regen ${compact(m.readings.manaRegen)}/s. Both are estimated unless you entered readings.</p>
+      <details><summary>Optional calibration</summary>
+        <p>Use two victories to compare your own measured enemy scaling. Loading a player always returns to automatic simulation.</p>
+        ${compatibleReports(s.player,s.settings,s.calibration)?'<button class="btn wide" data-act="saved-reports">Compare saved battles</button>':''}
+        <button class="btn wide" data-act="reports">Import battle reports</button>
+      </details>`:`${[m.hi,m.lo].map(f=>`<button class="report" data-act="target" data-id="${f.level}"><span><b>#${fmt(f.level)}</b><small>${fmt(f.hits)} hits · ${compact(f.left)} left</small></span><span>${f.wins!=null&&f.deaths!=null?`${fmt(f.wins)}W / ${fmt(f.deaths)}L`:'Win'}</span>${icon('right',14)}</button>`).join('')}
+      <p>These are the recorded counters. Select a report to replay its strength.</p>
+      <button class="btn wide" data-act="profile-model">Use automatic simulation</button>
+      <button class="btn wide" data-act="reports">Replace battle reports</button>`}
+    </section>
+  </aside>`;
+}
+
+function outcome(title,result) {
+  const f=result.normal, worst=result.worst;
+  const margin=fight=>fight.health>fight.nextHit
+    ? '<span class="positive">Can take one more hit</span>'
+    : '<span class="tight">Another hit would be fatal</span>';
+  return `<div><small>${title}</small><h2 class="${result.wins===result.total?'positive':'negative'}">${testScore(result.wins,result.total)}</h2>
+    <span>${f.hits} enemy hits · ${f.win?compact(f.health)+' HP left':f.health>0?'Hit limit':'Defeat'}</span>
+    ${f.win?`<small>Next hit ≈ ${compact(f.nextHit)}<br>${margin(f)}</small>`:''}
+    ${result.total>1?`<small class="worst">Worst case · ${worst.win?compact(worst.health)+' HP left<br>'+margin(worst):`Lost on hit ${worst.hits}`}</small>`:''}
+  </div>`;
+}
+
+function chart(base,next) {
+  const max=Math.max(base.hits,next.hits,1);
+  const height=Math.ceil(Math.max(...base.history.map(v=>v.health),...next.history.map(v=>v.health),100)/50)*50;
+  const line=(fight,key,color,dash)=>{
+    const points=fight.history.map((v,i)=>`${(Math.max(0,i-1)/max*590).toFixed(2)},${(204-200*v[key]/height).toFixed(2)}`);
+    return `<polyline fill="none" stroke="${color}" stroke-width="2.6" ${dash?'stroke-dasharray="7 5" opacity=".6"':''} points="${points.join(' ')}"/>`;
+  };
+  return `<div class="legend"><span>Player HP</span><span>Enemy HP</span><span>Current build</span></div>
+    <svg class="plot" viewBox="-58 -10 670 241" role="img" aria-label="Normal damage replay. Current build dashed and upgraded solid, showing percent of starting HP and shield by enemy hit.">
+      ${[0,.25,.5,.75,1].map(n=>`<text x="-10" y="${209-n*200}" text-anchor="end">${fmt(height*n)}%</text><path stroke="#343342" d="M0 ${204-n*200}h590"/>`).join('')}
+      ${[0,.25,.5,.75,1].filter(v=>max>=4||[0,1].includes(v)).map(n=>`<text x="${590*n}" y="227" text-anchor="middle">${Math.round(n*max)}</text>`).join('')}
+      ${[base,next].map(v=>line(v,'health','#69dbb2',v===base)+line(v,'enemy','#df9a74',v===base)).join('')}
+    </svg>
+    <div class="caption">Enemy hits · Normal damage · HP includes shield and healing</div>`;
+}
+
+function comparison(s) {
+  const mdSteps=s.sequence?.steps??[], shardSteps=s.shardSequence?.steps??[];
+  const shards=Boolean(s.solo?.shards);
+  const steps=shards?shardSteps:mdSteps;
+  const rows=(s.rows??[]).filter(r=>r.count);
+  const index=s.solo?s.solo.stepIndex:0;
+  const lowerCost=s.solo?.lowerCost;
+  const step=lowerCost?steps[index]?.alternative:steps[index];
+  const selected=step??s.solo??rows[0];
+  const stepKey=(i,isShard,save)=>{
+    if(isShard)return (save?'shard-save-':'shard-')+i;
+    if(save)return 'save-'+i;
+    return i?'step-'+i:'top';
+  };
+  const key=step?stepKey(index,shards,lowerCost):s.solo?.id??'top';
+  const title=r=>r.name+' +'+fmt(r.count);
+  // The first recommendation is the default option. Later entries replay
+  // all preceding steps, including repeated purchases of the same upgrade.
+  const sequence=(list,isShard)=>list.map((r,i)=>choice(stepKey(i,isShard,false),
+    (i?'Through step '+(i+1):'Step 1')+' · '+title(r),key)+
+    (r.alternative?choice(stepKey(i,isShard,true),'Step '+(i+1)+' · Save '+compact(r.alternative.saved)+
+      (isShard?' shards':' MD'),key):'')).join('');
+  const singles=rows.map(r=>choice(r.id,title(r),key)).join('');
+  const primary=mdSteps.length?`<optgroup label="Recommended upgrades">${sequence(mdSteps,false)}</optgroup>`:
+    choice('top',rows.length?'Top purchase · '+title(rows[0]):'Current build',key);
+  const shardGroup=shardSteps.length?`<optgroup label="Shard upgrades">${sequence(shardSteps,true)}</optgroup>`:'';
+  const options=primary+shardGroup+(mdSteps.length||shardSteps.length?
+    `<optgroup label="Individual upgrades">${singles}</optgroup>`:singles);
+  let summary='';
+  if(step) {
+    const names=new Map(steps.slice(0,index+1).map(r=>[r.id,r.name]));
+    const totals=[...names].filter(([id])=>step.counts[id]).map(([id,name])=>esc(name)+' +'+fmt(step.counts[id])).join(' · ');
+    const label=lowerCost?'Lower cost for step '+(index+1):index?'Steps 1–'+(index+1):'Step 1';
+    const total=step.totalSpend;
+    const price=total==null?'unavailable':shards?
+      `<span title="${fmt(total)} shards">${compact(total)} shards</span>`:md(total);
+    summary=`<p><strong>${shards?'Shard upgrades · ':''}${label}</strong> · ${totals}
+      <br>Total cost ${price}</p>`;
+  }
+  return {selected,options,summary};
+}
+
+export function fightPage(s) {
+  const m=s.model, c=m.fitted?s.player.combat:s.calibration;
+  const {selected,options,summary}=comparison(s);
+  const before=selected?m.purchaseBefore:m.before;
+  const after=selected?m.build(selected.result??s.evaluate(selected.counts??{[selected.id]:selected.count})):m.purchaseBefore;
+  const baseline=selected?m.purchaseBaseline:m.baseline;
+  const label=before.power!==m.before.power || before.curseRatio!==m.before.curseRatio?'Before purchase':'Current';
+  const upgraded=selected?'Upgraded':'Test settings';
+  const predicted=m.ceiling(after);
+  const recommended=m.exactCeiling(before), projected=m.exactCeiling(after);
+  // Replaying a table row starts at its displayed step. Either exact
+  // recommendation can be selected independently above the replay.
+  const target=Math.max(m.minStrength,Math.min(m.maxStrength,s.target??predicted.level??m.hi?.level??s.player.Enemy));
+  const base=m.test(target,before), next=m.test(target,after);
+  const above=recommended.level!=null && !recommended.capped?m.test(recommended.level+1,before):null;
+  const jump=(to,label)=>`<button type="button" class="text-btn" data-act="target" data-id="${to}" ${to<m.minStrength||to>m.maxStrength?'disabled':''}>${label}</button>`;
+  const mob=result=>result.level==null?'—':jump(result.level,levelLabel(m,result));
+  const span=m.fitted?0:m.hi.level-m.lo.level;
+  return `<div class="layout battle-layout"><section class="panel sim">
+    <div class="between"><h2>Battle simulator</h2><button class="text-btn" data-act="back">Investments</button></div>
+    <label for="build">Compare current build with</label>
+    <select id="build" ${selected?'':'disabled'}>${options}</select>
+    ${summary}
+    <div class="ceiling">
+      <div><small>${label==='Current'?'Recommended mob':'Recommended mob · before purchase'}</small><b>${mob(recommended)}</b></div>
+      ${icon('arrow',23)}
+      <div><small>${selected?'After upgrade':upgraded}</small><b>${mob(projected)}</b>${deltaLabel(m,projected,recommended)}</div>
+    </div>
+    ${m.step>1?`<div class="step-comparison">
+      <strong>Upgrade table · Step ${fmt(m.step)}</strong>
+      <span>${levelLabel(m,baseline)} → ${levelLabel(m,predicted)} ${deltaLabel(m,predicted,baseline)}</span>
+    </div>`:''}
+    <p>${above?`The recommendation is the highest level that passes ${m.quantity===1?'the active test':'all '+m.quantity+' tests'}. At ${jump(recommended.level+1,fmt(recommended.level+1))}, ${testScore(above.wins,above.total)}.`:
+      recommended.capped?'Every test passes at the highest modeled strength.':'No level in the modeled range passes every test.'}
+      The score does not predict your in-game win rate.</p>
+    <form id="target-form">
+      <label for="strength">Test mob strength</label>
+      <div class="lookup">${jump(target-m.step,'−'+fmt(m.step))}<input id="strength" name="strength" aria-label="Target mob strength" type="number" required value="${target}" min="${m.minStrength}" max="${m.maxStrength}">${jump(target+m.step,'+'+fmt(m.step))}<button class="btn">Test</button></div>
+    </form>
+    <div class="between shortcuts">${m.fitted?jump(s.player.Enemy,'Current '+fmt(s.player.Enemy)):jump(m.hi.level,'Recorded '+fmt(m.hi.level))}${predicted.level?jump(predicted.level,'Projected '+fmt(predicted.level)):''}</div>
+    ${m.roundEdge?`<p>At normal damage your current build takes ${m.roundEdge.hits} hits through ${jump(m.roundEdge.level,fmt(m.roundEdge.level))}.
+      At ${jump(m.roundEdge.level+1,fmt(m.roundEdge.level+1))} it takes ${m.roundEdge.nextHits} hits${m.roundEdge.fatal?' and loses':''}.</p>`:''}
+    <div class="outcomes">${outcome(label+' · #'+fmt(target),base)}${outcome(upgraded+' · #'+fmt(target),next)}</div>
+    ${chart(base.normal,next.normal)}
+    <details><summary>Damage and healing at #${fmt(target)}</summary>
+      <dl>${[['Enemy HP after Curse','enemyHP'],['Spell damage','direct'],['Poison damage','poison'],['Healing','healed'],['HP remaining','health']].map(([k,key])=>`<div><dt>${k}</dt><dd>${compact(base.normal[key])} → ${compact(next.normal[key])}</dd></div>`).join('')}</dl>
+    </details>
+    <details><summary>How these estimates work</summary>
+      ${m.fitted?'<p>The simulator tests the mob listed in your profile, then checks higher and lower strengths. Enemy HP, Ward and attack are fitted to the available data. Results depend on your current equipment, pets and mana settings.</p>':`<p>From ${fmt(m.lo.level)} to ${fmt(m.hi.level)} we measured ${pct(Math.exp(m.hpRate*span))} enemy HP and inferred ${pct(Math.exp(m.attackRate*span))} incoming damage per hit before enrage. We extend those rates locally. Estimates get less reliable farther from the two reports.</p>`}
+      <p>Poison takes ${fmt(c.poison*.2)}% of remaining enemy HP after each hit. Raging and Reckless add ${fmt(c.raging*.3*2**c.reckless)}% of opening damage per hit.</p>
+      ${m.fitted?'<p>Incoming damage accounts for Reckless and the matching elemental resistance relative to the equipment used to measure each boss. The resistance multiplier is approximate.</p>':''}
+      <p>The build has an enrage threshold of ${c.enrage} hits${c.enrage>200?' including Relentless bonuses':''}. ${c.sagittarius?'Sagittarius limits enemy damage growth to 7% per hit after enrage.':'Enemy damage grows by 10% per hit after enrage.'} ${c.aries?'Aries is modeled as ×1.03 per volley starting on volley '+(c.enrage+1)+'. Its exact timing is uncertain.':''} ${c.libra?'Libra allows healing above max HP.':''}</p>
+      <p>These are deterministic stress tests. The true distribution of damage rolls is unknown. Tested levels range from ${fmt(m.minStrength)} to ${fmt(m.maxStrength)}. Load your player again after changing builds.</p>
+    </details>
+  </section>${controls(s)}</div>`;
+}

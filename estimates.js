@@ -1,0 +1,252 @@
+import {elements, enrageLimit, zones} from './data.js';
+import {ariesFactor, enemyHitMultiplier, expectedCritMultiplier, manaState} from './model.js';
+
+// The original attack samples had Ward removed, but still contained the
+// source build's other damage modifiers. Convert from each zone's reference
+// build to the loaded one. The 1% per resistance point is an approximation.
+const attackReference={
+  worldshapers_domain:{id:85,resistance:97,reckless:0},
+  maelstroms_eye:{id:84,resistance:249,reckless:5},
+  blazing_core:{id:83,resistance:244,reckless:5}
+};
+function attackRatio(reference,reckless,resistance) {
+  return 2**(reckless-reference.reckless)*.99**(resistance-reference.resistance);
+}
+export function incomingScale(player) {
+  const ref=attackReference[player.Zone];
+  if(!ref || !player.combat)return 1;
+  return attackRatio(ref,player.combat.reckless??0,player.TotalBoosts[ref.id]??player.BaseBoosts?.[ref.id]??0);
+}
+
+// Undo Curse, enemy mitigation, enrage (all observations have Sagittarius)
+// and player Ward. Store attacks relative to the reference build for the zone.
+function attackFromLog(zone,{strength,playerWard,hits,enrage,avgHit,reckless,resistance}) {
+  const focus=.616*strength**1.4;
+  const hitWeight=hits<=enrage?hits:enrage+1.07*(1.07**(hits-enrage)-1)/.07;
+  const opening=avgHit*hits/hitWeight;
+  const attack=opening*(playerWard+focus)/focus;
+  return attack/attackRatio(attackReference[zone],reckless,resistance);
+}
+
+function observation(zone,reading) {
+  const {strength,hp,curse,mitigation,playerFocus}=reading;
+  const ward=playerFocus*mitigation/(1-mitigation);
+  return [strength,hp/.8**curse,ward,attackFromLog(zone,reading)];
+}
+
+const worldburner=observation('blazing_core',{
+  strength:675300,hp:1.25e91,curse:12,mitigation:.8842,playerFocus:5.200715192098233e15,
+  playerWard:5.431318014149218e16,hits:247,enrage:enrageLimit(0,2),avgHit:16.47e18,reckless:5,resistance:244
+});
+export const worldburnerLevel=worldburner[0];
+
+// The larger export contains the first 123 fights. Only 385 rows are new.
+// These are the observed fight averages, with no imputation for counter gaps.
+export const drownerLog=Object.freeze({
+  strength:717383,hits:259,fights:508,avgHit:109.49621763635835e18,
+  minHit:105.79145592769749e18,maxHit:112.9265797797984e18,spread:3.4,
+  minHP:1.83e21,meanHP:2.7163779527559054e21,spellDrift:.000348
+});
+// Kills 4–589, no gaps or special effects. Keep this sample separate:
+// one extra enraged hit, 350k more Ward boost and 100k more Overload.
+export const drownerLog260=Object.freeze({
+  strength:717608,hits:260,fights:586,avgHit:113.24853847331744e18,
+  minHit:109.015100337441e18,maxHit:116.8222022338594e18,spread:3.8,
+  minHP:774.58e18,meanHP:1.6986743174061435e21,spellDrift:.000410
+});
+export const drownerAttack260=attackFromLog('maelstroms_eye',{
+  ...drownerLog260,playerWard:1.6081731225328586e17,enrage:enrageLimit(0,1),reckless:5,resistance:249
+});
+// Retain the HP and Ward fit from the original sample. See README.
+const drownerSample=observation('maelstroms_eye',{
+  strength:drownerLog.strength,hp:7.79458e95,curse:13,mitigation:.86359567,
+  playerFocus:9.238511473988238e15,playerWard:1.5600269221230294e17,
+  hits:drownerLog.hits,enrage:enrageLimit(0,1),avgHit:drownerLog.avgHit,reckless:5,resistance:249
+});
+export const [drownerLevel,,,drownerAttack]=drownerSample;
+const drownerHPAt700k=3.04e90*1.000267578**40000;
+export const drownerHPGrowth=(drownerSample[1]/drownerHPAt700k)**(1/(drownerLevel-700000));
+
+// Research handoff v1. These fits are independent of the two-report planner.
+// Worldshaper: strength, uncursed HP, inferred ward, inferred raw attack.
+// A blank attack is unknown. The dip in HP near 300k is intentional.
+const worldshaper = [
+  [100000,4.263e28,5.659e9], [125000,1.933e31,2.245e10],
+  [150000,1.078e34,4.972e10,8.515e12], [160000,1.2644e35,6.507e10,2.235e13],
+  [173209,2.69e36,8.911e10,9.36e13], [174000,3.19e36,8.911e10,1.04e14],
+  [174500,3.54e36,8.911e10,1.109e14], [175000,3.94e36,9.407e10,1.181e14],
+  [180000,1.05e37,9.961e10,2.413e14], [200000,2.64e39,1.54e11,8.923e14],
+  [275000,2.58e48,4.403e11,7.667e16], [295000,6.38e50,5.524e11,2.939e17],
+  [299000,1.92e51,5.754e11,3.891e17], [299800,2.39e51,5.821e11],
+  [299900,2.41e51,5.934e11], [299950,2.40e51,6.053e11],
+  [300000,2.38e51,6.176e11,Math.sqrt(3.23e17*3.69e17)], // midpoint in log space
+  [300050,2.37e51,6.304e11], [301000,2.20e51,8.937e11,3.936e17],
+  [310000,4.32e51,5.928e12,6.749e17], [320000,2.45e52,1.806e13,1.22e18],
+  [325000,6.76e52,2.727e13,1.628e18], [350000,1.95e55,1.151e14,6.702e18],
+  [400000,4.90e60,6.332e14,1.332e20], [600000,3.38e83,1.807e16,9.9e24],
+  observation('worldshapers_domain',{
+    strength:650120,hp:1.49e88,curse:12,mitigation:.9174,playerFocus:2.7881825666176455e15,
+    playerWard:3.414111776307633e16,hits:258,enrage:enrageLimit(0,0),avgHit:17.51e18,reckless:5,resistance:199
+  }),
+  observation('worldshapers_domain',{
+    strength:705920,hp:3.62e94,curse:13,mitigation:.8498,playerFocus:9.333072804169584e15,
+    playerWard:1.4171089701403722e17,hits:260,enrage:enrageLimit(0,2),avgHit:47.27e18,reckless:5,resistance:274
+  }),
+  // Provisional. The screen rounded HP to 1.01e98. The poison recurrence,
+  // spell count and overkill narrow the estimate (see README). Ward and
+  // Focus are from a profile roughly 12 hours after the fight.
+  observation('worldshapers_domain',{
+    strength:735725,hp:1.0051e98,curse:13,mitigation:.8368,playerFocus:1.3388161298485596e16,
+    playerWard:3.126039652304954e17,hits:262,enrage:enrageLimit(0,0),avgHit:125.61e18,reckless:5,resistance:297
+  }),
+  [800000,4.06e106,1.154e17,1.062e30]
+];
+// Interpolate the last segment to the new measurement, keeping the original
+// fit at and below 700k. The automatic forecast continues this segment.
+const worlddrowner = [[660000,3.41746e16],[680000,4.15279e16],[700000,5.00308e16],[drownerLevel,drownerSample[2]]];
+const positive = n => n>0 && Number.isFinite(n) ? n : null;
+
+function interpolate(data, level, column) {
+  let prev;
+  for (const row of data) {
+    if (!row[column]) continue;
+    if (level===row[0]) return row[column];
+    if (level<row[0]) {
+      if (!prev) return null;
+      const t=(level-prev[0])/(row[0]-prev[0]);
+      return prev[column]*(row[column]/prev[column])**t;
+    }
+    prev=row;
+  }
+  return null;
+}
+
+export function calculateEnemyStats(zone, level, curse=0) {
+  let baseEnemyHP=null, enemyWard=null, enemyFocus=null, rawAttack=null;
+  if (zone==='worldshapers_domain') {
+    baseEnemyHP=interpolate(worldshaper,level,1);
+    enemyWard=interpolate(worldshaper,level,2);
+    rawAttack=interpolate(worldshaper,level,3);
+    if (baseEnemyHP) enemyFocus=.616*level**1.4;
+  } else if (zone==='maelstroms_eye' && level<=717300) {
+    enemyWard=interpolate(worlddrowner,level,1);
+    if (enemyWard) baseEnemyHP=level<=700000 ? 3.04e90*1.000267578**(level-660000)
+      : drownerHPAt700k*drownerHPGrowth**(level-700000);
+  } else if (zone==='blazing_core' && level===worldburnerLevel) {
+    [,baseEnemyHP,enemyWard,rawAttack]=worldburner;
+    enemyFocus=.616*level**1.4;
+  }
+  // Never pass logged HP through this formula. Only table HP is uncursed.
+  const enemyHP=baseEnemyHP==null ? null : baseEnemyHP*.8**curse;
+  return {baseEnemyHP,enemyHP,enemyWard,enemyFocus,rawAttack};
+}
+
+const weakness={fire:'water',water:'nature',nature:'fire'};
+export function calculatePlayerStats(player, settings={}) {
+  const b=player.TotalBoosts, c=player.combat??{}, level=player.Level;
+  const target=zones[player.Zone]?.[1];
+  const element=weakness[target] || settings.element || player.MagicType;
+  // This view describes the loaded build, without hypothetical changes.
+  const m=manaState(player,{...settings,element,extraConduit:0});
+  const {attacksPerRound,spellsPerRound,secondsPerRound,spellRank,logUsage}=m;
+  const overflow=m.observed===null && b[51]>0 ? null : Math.max(0,(m.observed??0)*(b[51]||0));
+  const costPerRound=Math.exp(logUsage+Math.log(secondsPerRound));
+  // At high Conduit, the cost can underflow. Keep logUsage for display and
+  // Overflow. A known sustainable rate restores all mana spent in a round.
+  const manaRestored=m.observed===null ? null : costPerRound*2**Math.min(0,m.observed);
+  const shieldRank=b[24]??player.BaseBoosts?.[24]??0;
+  const shieldSize=positive(settings.shieldSize)??(shieldRank>0?null:0);
+  // Each equipped Renewing adds another copy of the base heal. The
+  // regeneration pet is accounted for separately during the enemy phase.
+  const health=b[45]||1;
+  const maxHP=positive((9+level)*b[4]*health);
+  const healing=positive(.01*level*health*Math.sqrt(b[6]*b[4])*(1+(c.renewing||0)));
+  const effectiveWard=positive(b[9]*(b[46]||1)*1.2**(c.ward||0));
+  const effectiveFocus=positive(b[5]*(b[47]||1));
+  return {element,advantage:weakness[target]===element,spellRank,maxHP,maxMana:positive(m.maxMana),
+    shieldSize,healing,effectiveWard,effectiveFocus,attacksPerRound,spellsPerRound,
+    critsPerRound:spellsPerRound*Math.max(0,(b[42]??1)-1),secondsPerRound,logUsage,
+    manaUsage:Math.exp(logUsage),overflow,costPerRound,manaRestored};
+}
+
+// Experimentally fitted opening spell, assuming enough mana. Staff and stars
+// are separate bonuses. TotalBoosts already includes equipment stat rolls.
+export function calculateSpellDamage(player, stats) {
+  const b=player.TotalBoosts, c=player.combat;
+  const {element,spellRank,effectiveFocus,enemyWard,overflow,advantage}=stats;
+  const i=elements.indexOf(element);
+  if (!c || i<0 || overflow==null || !effectiveFocus || !enemyWard) return null;
+  const match=c.staff===element;
+  const stars=match && c.elements?.includes(element) ? c.stars : 0;
+  const crit=expectedCritMultiplier(b[42]??1,b[43]??1);
+  const raw=b[8]*(b[3]/10)*(1+(b[10+i]||0)/10000)*1.1**spellRank*(b[40]||1)*
+    crit*(b[49]||1)*(1+(b[80+i]||0)/100)*1.03**stars*2**(c.reckless||0)*
+    (1+overflow)*(match?1.1:1)*(advantage?1.25:1);
+  return positive(raw*(effectiveFocus/(effectiveFocus+enemyWard)));
+}
+
+const manaFactor=(mana,cost)=>cost>0 ? Math.max(.5,Math.min(1,mana/cost)) : 1;
+
+// One aggregate player volley, then (only if still alive) the opponent.
+// The starvation floor, regen ordering and exact Aries onset are provisional.
+export function simulateCombatRound(s, c, f) {
+  const rage=.003*(c.raging||0)*2**(c.reckless||0);
+  const aries=ariesFactor(c,f.hits);
+  const spent=Math.min(f.mana,s.costPerRound);
+  const fraction=manaFactor(f.mana,s.costPerRound);
+  const direct=s.roundDamage*fraction*(1+rage*f.hits)*aries;
+  f.rounds++;
+  f.direct+=direct;
+  f.spells+=s.spellsPerRound;
+  f.manaSpent+=spent;
+  f.manaLacking+=s.costPerRound-spent;
+  f.mana=Math.min(s.maxMana,f.mana-spent+s.manaRestored);
+  f.enemy=Math.max(0,f.enemy-direct);
+  if (!f.enemy) { f.win=true; return; }
+  f.hits++;
+  const hit=s.incoming*enemyHitMultiplier(c,f.hits);
+  f.damageTaken+=hit;
+  f.hp-=hit;
+  const poison=f.enemy*.002*(c.poison||0);
+  f.poison+=poison;
+  f.enemy-=poison;
+  const regen=.01*(c.regen||0)*Math.max(0,1-f.hits/200);
+  const potential=s.healing+regen*s.maxHP;
+  const heal=c.libra ? potential : Math.min(potential,s.maxHP+s.shieldSize-f.hp);
+  f.healed+=heal;
+  f.mana=Math.min(s.maxMana,f.mana+regen*s.maxMana);
+  // Logs can include poison and regeneration on a fatal hit. Do not
+  // resurrect the player when those effects are recorded.
+  if (f.hp<=0) { f.hp=0; f.win=false; }
+  else f.hp+=heal;
+}
+
+export function simulateBattle(s, c, trace=false) {
+  const f={win:null,hp:s.maxHP+s.shieldSize,enemy:s.enemyHP,mana:s.maxMana,
+    rounds:0,hits:0,poison:0,healed:0,damageTaken:0,direct:0,spells:0,manaSpent:0,manaLacking:0};
+  if(trace) f.history=[{health:100,enemy:100}];
+  while (f.win===null && f.rounds<1000) {
+    simulateCombatRound(s,c,f);
+    if(trace)f.history.push({health:100*f.hp/(s.maxHP+s.shieldSize),enemy:100*f.enemy/s.enemyHP});
+  }
+  return {...f,avgSpell:f.direct/f.spells,avgHit:f.hits ? f.damageTaken/f.hits : 0};
+}
+
+export function estimateEncounter(player, settings={}, level=player.Enemy, enemy) {
+  const c=player.combat;
+  const s={level,...calculatePlayerStats(player,settings),...(enemy??calculateEnemyStats(player.Zone,level,c?.curse))};
+  // Explicit overrides already describe the loaded build.
+  s.rawAttack=positive(settings.rawAttack)??(s.rawAttack==null?null:s.rawAttack*incomingScale(player));
+  s.incoming=positive(settings.incomingHit)??(s.effectiveWard && s.enemyFocus && s.rawAttack
+    ? s.rawAttack*s.enemyFocus/(s.effectiveWard+s.enemyFocus) : null);
+  s.spellDamage=calculateSpellDamage(player,s);
+  s.roundDamage=positive(s.spellDamage*s.spellsPerRound);
+  const reason=!s.enemyHP ? 'This enemy is outside the measured range.'
+    : !c || !s.maxHP || !s.maxMana || !s.healing ? 'Some combat stats are missing from the profile.'
+    : s.manaRestored==null ? 'Enter observed mana regeneration or Overflow.'
+    : !s.roundDamage ? 'Opening spell damage could not be estimated.'
+    : s.shieldSize==null ? 'Enter the observed Mana Shield size.'
+    : !s.incoming && s.roundDamage*manaFactor(s.maxMana,s.costPerRound)<s.enemyHP
+      ? 'Enter the opening damage taken per enemy hit.' : null;
+  return {...s,reason,fight:reason ? null : simulateBattle(s,c)};
+}
