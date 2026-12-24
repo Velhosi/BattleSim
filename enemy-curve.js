@@ -1,5 +1,5 @@
-import {calculateEnemyStats,convertAttack,drownerAttack,drownerAttack260,drownerLog260,
-  drownerHPGrowth,drownerLevel,lowerDrownerLevel,shaperLog237,worldburnerLevel} from './estimates.js?v=5';
+import {calculateEnemyStats,convertAttack,drownerAttack,drownerAttack260,drownerLog260,worldshaperAttack,
+  drownerHPGrowth,drownerLevel,lowerDrownerLevel,shaperLog237,worldburnerLevel} from './estimates.js?v=7';
 
 // Only used by the automatic forecast. Keep calculateEnemyStats strict so
 // independent checks can still distinguish measurements from extensions.
@@ -11,28 +11,32 @@ function logLine(level,lo,hi,a,b) {
   return a*(b/a)**((level-lo)/(hi-lo));
 }
 
+// Keep the growth seen in the zero-resistance run between known builds.
+// Interpolate the small correction to the fitted mean, in the zone's units.
+function attackBetween(level,a,b) {
+  const left=a.rawAttack/worldshaperAttack(a.level),right=b.rawAttack/worldshaperAttack(b.level);
+  return worldshaperAttack(level)*logLine(level,a.level,b.level,left,right);
+}
+
+// Use the sweep for the unmeasured opening attacks below 150k, the
+// noisy readings around 300k, and the uncertain upper endpoint. Keep
+// the closely measured early segment and the high-level fight replays.
+const measured=level=>({level,rawAttack:calculateEnemyStats('worldshapers_domain',level).rawAttack});
+const [start,end]=bossRange.map(level=>({level,rawAttack:worldshaperAttack(level)}));
+const [early,mid,logged,late]=[150000,180000,shaperLog237.strength,735725].map(measured);
 function worldshaper(level,curse) {
-  const sample=x=>calculateEnemyStats('worldshapers_domain',x);
   const enemy=calculateEnemyStats('worldshapers_domain',level,curse);
-  let source='Worldshaper measurements';
-  if(level<150000) {
-    // The 100k and 125k tests were one-shots. Extend only the opening attack
-    // from the closest observed segment. HP and Ward remain interpolated.
-    enemy.rawAttack=logLine(level,150000,160000,sample(150000).rawAttack,sample(160000).rawAttack);
-    source='Worldshaper · estimated low-level attack';
-  } else if(level>295000 && level<301000) {
-    // The raw attack samples at 299k and 300k are inverted. Pool the two
-    // values in log space before interpolation to avoid a false safe pocket
-    // in the strength search. The measured HP dip stays intact because the
-    // simultaneous rise in Ward already offsets it at the benchmark Focus.
-    const pooled=Math.sqrt(sample(299000).rawAttack*sample(300000).rawAttack);
-    enemy.rawAttack=level<299000 ? logLine(level,295000,299000,sample(295000).rawAttack,pooled)
-      : level>300000 ? logLine(level,300000,301000,pooled,sample(301000).rawAttack) : pooled;
-    source='Worldshaper · smoothed attack';
-  } else if(level>705920 && level<800000) {
-    source='Worldshaper · provisional fit';
-  }
-  return {...enemy,source,extrapolated:level<150000};
+  if(level<early.level)enemy.rawAttack=attackBetween(level,start,early);
+  else if(level>mid.level && level<logged.level)enemy.rawAttack=attackBetween(level,mid,logged);
+  else if(level>late.level)enemy.rawAttack=attackBetween(level,late,end);
+  return {...enemy,source:'Worldshaper measurements · fitted attack',extrapolated:false};
+}
+
+// First-hit data alone cannot predict how long an enemy will live.
+export function openingOnly(zone,level) {
+  if(zone!=='worldshapers_domain' || (level>=bossRange[0] && level<=bossRange[1]))return null;
+  const rawAttack=worldshaperAttack(level);
+  return rawAttack ? {rawAttack,enemyFocus:.616*level**1.4} : null;
 }
 
 // The first measured Worlddrowner attacks are at 715,900. For the
@@ -88,7 +92,7 @@ function worldburner(level,curse) {
 // Apply the loaded player's Curse only after joining the two readings.
 function betweenSamples(level,a,b) {
   const value=key=>logLine(level,a.level,b.level,a[key],b[key]);
-  return {baseEnemyHP:value('baseEnemyHP'),enemyWard:value('enemyWard'),rawAttack:value('rawAttack')};
+  return {baseEnemyHP:value('baseEnemyHP'),enemyWard:value('enemyWard'),rawAttack:attackBetween(level,a,b)};
 }
 
 // Outside the original fitted intervals, join at actual Worldshaper

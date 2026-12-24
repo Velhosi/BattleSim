@@ -1,8 +1,10 @@
-import {drownerLog,drownerLog260,estimateEncounter,incomingScale,simulateBattle} from './estimates.js?v=5';
+import {drownerLog,drownerLog260,drownerLog754,estimateEncounter,incomingScale,simulateBattle} from './estimates.js?v=7';
 import {enemyHitMultiplier,evaluator,manaState,scenarioFor} from './model.js?v=6';
-import {enemyCurve,enemyRanges} from './enemy-curve.js?v=5';
+import {enemyCurve,enemyRanges} from './enemy-curve.js?v=7';
 import {autoReadings} from './auto-stats.js';
 import {projectionRange,validSpreads} from './combat.js?v=6';
+
+const drownerLogs=[drownerLog,drownerLog260,drownerLog754];
 
 // Search in single levels, even when upgrades use a coarser mob step.
 // A death on the same hit is a defense limit, not an extra attack.
@@ -32,22 +34,35 @@ export function profileModel(player,settings={}) {
   if(!enemy)return null;
   const {element,enemy:target}=scenarioFor(player);
   const readings={...settings,...autoReadings(player,settings),element,enemy:target};
-  const base=estimateEncounter(player,{...readings,incomingHit:0,rawAttack:0},level,enemy);
+  const automatic={...readings,incomingHit:0,rawAttack:0};
+  const base=estimateEncounter(player,automatic,level,enemy);
   if(!base.fight || !base.incoming || !base.effectiveWard || !base.effectiveFocus ||
       !Number.isFinite(base.costPerRound))return null;
-  // The incoming margins cover fight averages at the nearest measured
-  // strength. The narrower spell range is only supported for sustained
-  // fights with the observed mechanics through the last checked hit transition.
+  // Compare with the nearest run. Never substitute its damage for the
+  // loaded build's actual Ward, resistance or number of enemy attacks.
   const sustained=c.sagittarius && base.fight.hits>c.enrage;
   const benchmark=!enemy.provisional && player.Zone==='maelstroms_eye' && sustained
-    ? (Math.abs(level-drownerLog.strength)<=Math.abs(level-drownerLog260.strength)?drownerLog:drownerLog260) : null;
-  const calibrated=Boolean(benchmark && level>=drownerLog.strength && level<=717633 &&
+    ? drownerLogs.reduce((a,b)=>Math.abs(level-a.strength)<=Math.abs(level-b.strength)?a:b) : null;
+  // Beyond the last run only extend through the same 259-hit interval
+  // and its first extra hit. Recompute it after investments, so moving
+  // to the projected edge doesn't switch damage ranges on reload.
+  function inLoggedInterval() {
+    if(level<=drownerLog754.strength)return true;
+    const matches=n=>{
+      const f=estimateEncounter(player,automatic,n,enemyCurve(player.Zone,n,c.curse)).fight;
+      return f?.win && f.hits===drownerLog754.hits;
+    };
+    return matches(drownerLog754.strength) && matches(level-1);
+  }
+  const calibrated=Boolean(benchmark && level>=drownerLog.strength &&
     base.fight.hits>=drownerLog.hits && base.fight.hits<=drownerLog260.hits+1 &&
     base.overflow>0 && base.advantage && c.staff===base.element &&
-    c.enrage===201 && c.aries && c.raging===2 && c.reckless===5 && c.curse===13 && c.poison===13);
-  // Largest absolute per-fight spell residual vs the two saved builds
-  // was 0.00284%. Round up to half a basis point for this local fit.
-  const defaultSpread=calibrated ? .005 : 1;
+    c.enrage===201 && c.aries && c.raging===2 && c.reckless===5 && c.curse===13 && c.poison===13 &&
+    inLoggedInterval());
+  // The two earlier builds had at most 0.00284% error. The new run
+  // differs by up to 0.005% from the later snapshot. Allow extra room
+  // for changes in stats between recording and loading a profile.
+  const defaultSpread=!calibrated ? 1 : level<=717633 ? .005 : .01;
   const spread=settings.spread??defaultSpread;
   // A single observation cannot establish variance. For similar enraged
   // fights, borrow the wider incoming stress range without claiming a log.

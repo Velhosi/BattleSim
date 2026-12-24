@@ -1,6 +1,6 @@
-import {estimateEncounter} from './estimates.js?v=5';
+import {estimateEncounter} from './estimates.js?v=7';
 import {autoReadings} from './auto-stats.js';
-import {enemyCurve} from './enemy-curve.js?v=5';
+import {enemyCurve,openingOnly} from './enemy-curve.js?v=7';
 import {compact,esc,fmt} from './ui.js';
 
 const enemies={worldshapers_domain:'Worldshaper',maelstroms_eye:'Worlddrowner',blazing_core:'Worldburner'};
@@ -17,8 +17,24 @@ export function profileEncounter(s) {
   const options={...settings,...readings,
     shieldSize:settings.shieldSize||model?.hi?.shield||readings.shieldSize,
     incomingHit:useHit?model.upper.incoming*Math.exp((level-model.hi.level)*model.attackRate)/model.before.mitigation:settings.incomingHit};
-  const a=estimateEncounter(player,options,level,enemyCurve(player.Zone,level,player.combat?.curse));
+  const partial=openingOnly(player.Zone,level);
+  const a=estimateEncounter(player,options,level,partial??enemyCurve(player.Zone,level,player.combat?.curse));
   const value=n=>Number.isFinite(n)?(n>0 && n<.01?n.toExponential(2):compact(n)):'—';
+  if(partial) {
+    const override=settings.incomingHit || settings.rawAttack;
+    return `<section class="panel opening-preview">
+      <div class="between flex-wrap"><h2>${title} #${fmt(level)}</h2>
+        <button class="text-btn" data-act="back">Investments</button></div>
+      <p>Estimated first hit after your defenses</p>
+      <h2>${value(a.incoming)}</h2>
+      <dl><div><dt>Max HP</dt><dd>${value(a.maxHP)}</dd></div>
+        <div><dt>Mana Shield</dt><dd>${value(a.shieldSize)}</dd></div>
+        <div><dt>Effective Ward</dt><dd>${value(a.effectiveWard)}</dd></div></dl>
+      <p>${override?'Using your damage override.':'Estimated from 220 first hits across 200 Worldshaper strengths. Individual hits vary.'}
+        Enemy HP and Ward are unknown here, so the automatic simulator cannot predict the winner or recommend upgrades.</p>
+      <button class="text-btn" data-act="manual">Edit readings</button>
+    </section>`;
+  }
   const rows=[
     ['Max HP',value(a.maxHP)],['Mana Shield',value(a.shieldSize)],['Max mana',value(a.maxMana)],
     ['Healing per hit'+(player.combat?.renewing?' · '+player.combat.renewing+' Renewing':''),value(a.healing)],

@@ -56,20 +56,23 @@ function logComparison(s) {
     </details>`+reset;
   }
   const active=s.player.Enemy;
+  const replay=m.encounter(log.strength,m.before,0,0,'summary');
   const score=(name,width)=>{
     const result=m.test(active,m.before,width,log.spread);
     const worst=result.worst;
-    return `<div><dt>${name} ±${width}%</dt><dd>${result.wins}/${result.total} · ${worst.win?worst.hits+' hits':'lost on hit '+worst.hits}</dd></div>`;
+    const detail=worst.win ? worst.hits+' hits · '+(worst.health>worst.nextHit?'1 spare':'no spare') : 'lost on hit '+worst.hits;
+    return `<div><dt>${name} ±${width}%</dt><dd>${result.wins}/${result.total} · ${detail}</dd></div>`;
   };
   return `<details class="battle-log" ${m.calibrated?'open':''}>
     <summary>${fmt(log.fights)} fights at Worlddrowner #${fmt(log.strength)}</summary>
-    <p>All ${fmt(log.fights)} recorded fights were wins with ${log.hits} hits. Average enemy damage varied from ${pct(log.minHit/log.avgHit)} to ${pct(log.maxHit/log.avgHit)} around ${compact(log.avgHit,3)}. Individual hits can vary more.</p>
+    <p>The reference build won all ${fmt(log.fights)} recorded fights, taking ${log.hits} enemy hits each time.${log.skipped?' The logger missed '+fmt(log.skipped)+' fights.':''} Fight averages ranged from ${pct(log.minHit/log.avgHit)} to ${pct(log.maxHit/log.avgHit)} around ${compact(log.avgHit,3)} per hit.</p>
     <div class="between text-xs text-zinc-400">Mean HP left <b class="text-zinc-200">${compact(log.meanHP,3)}</b></div>
     <div class="between mt-1 text-xs text-zinc-400">Lowest HP left <b class="text-zinc-200">${compact(log.minHP)}</b></div>
+    <p>At the same strength, your current build ${replay.win?'wins after '+fmt(replay.hits)+' hits with '+compact(replay.health)+' HP left':replay.win===false?'falls on hit '+fmt(replay.hits):'reaches the turn limit'} in the normal replay.</p>
     ${m.calibrated?`<h3>Current build at ${fmt(active)}</h3>
       <p>Spell damage shifted by ${log.spellDrift.toFixed(6)}% in the log. Both checks use ±${fmt(log.spread)}% enemy damage.</p>
       <dl class="my-2">${score('Spells',m.defaultSpread)}${score('Spells',1)}</dl>
-      <p>Hit counts show the toughest test. The smaller range covers the spell errors in both logs. The wider test allows more room for model error.</p>`:
+      <p>The hit count and spare hit check use the weakest spells and strongest enemy attacks. Individual hits can vary more.</p>`:
       '<p>The measured spell range only applies to similar builds and strengths. The wider default allows for model error.</p>'}
     <div class="grid justify-items-start gap-2">
       ${m.customRanges?'<button type="button" class="text-btn" data-act="auto-spread">Restore automatic ranges</button>':''}

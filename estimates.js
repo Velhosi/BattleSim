@@ -25,6 +25,16 @@ export function convertAttack(attack,fromZone,toZone) {
   return attack*attackRatio(attackReference[fromZone],to.reckless,to.resistance);
 }
 
+// Empirical fit to 220 opening attacks at 200 strengths, after undoing
+// 10 Ward on a build with no resistance or Reckless. Return the mean in
+// Worldshaper reference units so incomingScale applies player effects once.
+export function worldshaperAttack(level) {
+  if(!Number.isFinite(level) || level<10000 || level>2000000)return null;
+  const divisor=1+Math.max(0,Math.min(level,180000-level))/10000;
+  const mean=1.55*level**2*1.0000525**level*1.000005**Math.max(0,level-725000)/divisor;
+  return mean/attackRatio(attackReference.worldshapers_domain,0,0);
+}
+
 // Undo Curse, enemy mitigation, enrage (all observations have Sagittarius)
 // and player Ward. Store attacks relative to the reference build for the zone.
 function attackFromLog(zone,{strength,playerWard,hits,enrage,avgHit,reckless,resistance}) {
@@ -84,6 +94,14 @@ export const drownerLog260=Object.freeze({
   strength:717608,hits:260,fights:586,avgHit:113.24853847331744e18,
   minHit:109.015100337441e18,maxHit:116.8222022338594e18,spread:3.8,
   minHP:774.58e18,meanHP:1.6986743174061435e21,spellDrift:.000410
+});
+// Independent validation run. The profile was saved after the run and
+// purchases changed between snapshots. Keep the existing attack curve
+// and the wider incoming stress margin. Never impute missing fights.
+export const drownerLog754=Object.freeze({
+  strength:717754,hits:259,fights:1504,skipped:195,avgHit:108.02326212516303e18,
+  minHit:104.4115205610039e18,maxHit:111.09188647890374e18,spread:3.8,
+  minHP:2.32e21,meanHP:3.1189960106382943e21,spellDrift:.001174
 });
 export const drownerAttack260=attackFromLog('maelstroms_eye',{
   ...drownerLog260,playerWard:1.6081731225328586e17,enrage:enrageLimit(0,1),reckless:5,resistance:249

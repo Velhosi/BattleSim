@@ -1,11 +1,11 @@
 import {elements, items, zones} from './data.js';
 import {defaultSize, quantity, battle, manaState, conduitLogCost, cost, mobGain, compareEfficiency} from './model.js?v=6';
 import {icon, fmt, compact, md, esc, cap, groupNames, choice} from './ui.js';
-import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=6';
-import {profileModel} from './profile-model.js?v=6';
+import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=7';
+import {profileModel} from './profile-model.js?v=7';
 import {autoReadings} from './auto-stats.js';
 import {reportSettings} from './profile-settings.js';
-import {enemyRanges} from './enemy-curve.js?v=5';
+import {enemyRanges,openingOnly} from './enemy-curve.js?v=7';
 import {makeProjection} from './combat.js?v=6';
 
 export function playerStatus(s) {
@@ -24,6 +24,8 @@ function unavailable(s) {
   if(!s.player?.Enemy)return 'No mob is selected on this profile. Select one in Manarion and load the player again.';
   const local='For a local estimate, open Battle simulator and add two victories at different strengths with the same build.';
   if(!bounds)return 'This zone has no shared enemy measurements yet. '+local;
+  if(openingOnly(s.player.Zone,s.player.Enemy))
+    return 'The simulator can estimate the first hit here. Mob recommendations need enemy HP and Ward, currently available from '+fmt(bounds[0])+' to '+fmt(bounds[1])+'.';
   if(s.player.Enemy<bounds[0] || s.player.Enemy>bounds[1])
     return `The selected mob is outside the modeled range of ${fmt(bounds[0])}–${fmt(bounds[1])} for this zone. ${local}`;
   return 'The profile is missing combat stats needed for this fight. Check that battle gear is equipped.';
