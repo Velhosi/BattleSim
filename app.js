@@ -14,7 +14,7 @@ import * as view from './planner.js';
 
 const $ = sel=>document.querySelector(sel);
 const dialog=$('dialog');
-const tabs={investments:['chart','Investments'],simulator:['swords','Battle simulator'],market:['market','Market prices']};
+const tabs={investments:'Investments',simulator:'Battle simulator',market:'Market prices'};
 const hosted=location.hostname==='velhosi.github.io';
 const s={
   liveLookup:hosted, inputs:{}, syncing:false, player:sample, source:'Demo', time:null, prices:samplePrices, marketSource:'Example',
@@ -133,7 +133,7 @@ function render() {
   const hash=location.hash.slice(1);
   s.tab=Object.hasOwn(tabs,hash)?hash:'investments';
   profile();
-  $('nav').innerHTML=Object.entries(tabs).map(([key,[symbol,title]])=>`<a href="#${key}" ${key===s.tab?'aria-current="page"':''}>${icon(symbol)}${title}</a>`).join('');
+  $('nav').innerHTML=Object.entries(tabs).map(([key,title])=>`<a href="#${key}" ${key===s.tab?'aria-current="page"':''}>${title}</a>`).join('');
   if(s.source==='Demo' && s.tab!=='market'){
     $('#view').innerHTML=`<section class="panel py-10 text-center">
       <h2 class="justify-center">Load a player to ${s.tab==='simulator'?'simulate a battle':'compare upgrades'}</h2>
