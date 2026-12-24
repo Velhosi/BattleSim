@@ -1,7 +1,7 @@
 import {elements, items, zones} from './data.js';
 import {defaultSize, quantity, battle, manaState, conduitLogCost, cost, mobGain, compareEfficiency} from './model.js';
 import {icon, fmt, compact, md, esc, cap, groupNames, choice} from './ui.js';
-import {levelLabel, deltaLabel, testScore} from './fight-view.js';
+import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=3';
 import {profileModel} from './profile-model.js';
 import {autoReadings} from './auto-stats.js';
 import {reportSettings} from './profile-settings.js';
@@ -328,7 +328,7 @@ export function detail(s,r) {
       ${steps.map(n=>`<div><span>${fmt(r.level+n)}</span>${md(cost(r,n))}<b>${levelLabel(m,m.project(s.evaluate({[r.id]:n})))}</b></div>`).join('')}
     </div>`:''}
     ${m?`<p>Each estimate requires a win in all ${m.quantity} tests. ${target.level===m.purchaseBaseline.level && !target.capped && target.level!=null?'This purchase does not reach the next mob step. Try a smaller step in Battle simulator.':''}</p>`:'<p>Mob gain needs a supported enemy curve or optional battle reports.</p>'}
-    ${[21,22,23,41,44,49].includes(r.id)?`<p>${result.sustain==null?'Check mana sustain before investing. Set measured mana or Overflow in Potions &amp; Mana Conduit.':result.sustain<0?'Estimated mana use exceeds regeneration.':'Estimated mana regeneration covers casting with this upgrade.'}</p>`:''}
+    ${[21,22,23,41,44,49].includes(r.id)?`<p>${result.sustain==null?'Check mana sustain before investing. Set measured mana or Overflow in More settings.':result.sustain<0?'Estimated mana use exceeds regeneration.':'Estimated mana regeneration covers casting with this upgrade.'}</p>`:''}
     <button data-act="solo" data-id="${r.id}" class="btn primary wide">Simulate this upgrade ${icon('arrow')}</button>`;
 }
 
@@ -347,9 +347,8 @@ export function manualFields(s) {
   return `<form id="manual-form">
     <p>These values stay in this browser for ${esc(s.player.Name)}. Clear a field and save to forget it. Blank fields count as zero.</p>
     <div class="fields">
-      ${tier('wisdom','Wisdom tier')}
-      ${tier('resonance','Resonance tier')}
       ${tier('conduit','Mana Conduit level',10000000)}
+      ${tier('extraConduit','Extra levels to test',10000000)}
     </div>
     <div id="effects"></div>
     <details ${f.manaRatio||f.overflow||f.manaRegen||!s.model?'open':''}><summary>Combat readings &amp; Overflow</summary>
@@ -359,7 +358,6 @@ export function manualFields(s) {
         ${reading('shieldSize','Mana Shield size')}
         ${numberInput('overflow','Overflow bonus (%)',f.overflow,0,1e12,'any')}
         ${numberInput('manaRatio','Regen / usage (%)',f.manaRatio,0,1e50,'any')}
-        ${tier('extraConduit','Extra Conduit levels to test',10000000)}
       </div>
         ${world?reading('rawAttack','Raw enemy attack'):reading('incomingHit','Opening hit after Ward')}
     <p>Use values such as 98.92K or 1.29T. The enemy hit override applies only to the single fight at the current profile strength. Rankings use the fitted curve for your zone unless you enable reports.</p>
@@ -369,7 +367,7 @@ export function manualFields(s) {
   </form>`;
 }
 
-export function effects(s,f,brew) {
+export function effects(s,f) {
   const settingsForMana=s.useReports?reportSettings(f,s.calibration):{...f,...autoReadings(s.player,f)};
   const m=manaState(s.player,settingsForMana);
   let sim=null;
@@ -383,13 +381,9 @@ export function effects(s,f,brew) {
   }
   const target=sim?.purchaseBaseline;
   return `<div class="callout">
-      <div class="between">Battle XP <b>+${fmt(brew.wisdom)}%</b></div>
-      <div class="between">Shard drops <b>+${fmt(brew.resonance)}%</b></div>
-      <div class="between">Potion duration <b>${fmt(brew.hours)} h</b></div>
-      <div class="between">Cost per brew <b>${brew.missing?'Check herb prices':md(brew.brewCost)}</b></div>
       <div class="between">Mana cost multiplier <b>10<sup>${fmt(conduitLogCost(f.conduit+f.extraConduit))}</sup>×</b></div>
       ${f.extraConduit?`<div class="between">Mob with extra Conduit <b>${target?levelLabel(sim,target)+deltaLabel(sim,target):m.observed==null?'Add a reading':'Unavailable'}</b></div>`:''}
-    </div><p>Potions affect rewards. Brew costs use current herb prices.</p>`;
+    </div>`;
 }
 
 export function fightForm(s) {
@@ -408,7 +402,7 @@ export function fightForm(s) {
     </div>
     <p>Measure hits and healing against health plus shield. The ward and element settings also affect rankings.</p>
     <button class="btn primary wide">Update simulation</button>
-    <button type="button" class="manual" data-act="manual">${icon('potion')}Potions &amp; Mana Conduit${icon('right',16)}</button>
+    <button type="button" class="manual" data-act="manual">${icon('sliders')}Mana Conduit &amp; combat readings${icon('right',16)}</button>
   </form>`;
 }
 

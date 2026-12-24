@@ -1,16 +1,16 @@
 import {lookup,playerPath} from './lookup.js';
 import {items, sample, samplePrices, marketSnapshot, readPlayer, parseAmount} from './data.js';
-import {scenarioFor, upgrades, rankOptions, evaluator, maxSize, brewing, manaState} from './model.js';
+import {scenarioFor, upgrades, rankOptions, evaluator, maxSize, manaState} from './model.js';
 import {capture, combatKeys, makeProjection} from './combat.js';
 import {parseBattleLog} from './log-parser.js';
-import {fightPage, reportDialog} from './fight-view.js';
+import {fightPage, reportDialog} from './fight-view.js?v=3';
 import {profileModel} from './profile-model.js';
 import {compatibleReports,loadProfileSettings,reportSettings} from './profile-settings.js';
 import {profileEncounter} from './estimate-view.js';
 import {nextUpgrades, nextShardUpgrades} from './forecast.js';
 import {optimizePinnacle} from './pinnacle.js';
 import {icon, esc, fmt} from './ui.js';
-import * as view from './planner.js';
+import * as view from './planner.js?v=3';
 
 const $ = sel=>document.querySelector(sel);
 const dialog=$('dialog');
@@ -28,12 +28,15 @@ function save(key,val) {
   try{localStorage.setItem(storagePrefix+key,JSON.stringify(val));}
   catch{toast('Browser storage unavailable. Changes apply to this session.');}
 }
-const playerFields=['wisdom','resonance','conduit'];
+const playerFields=['conduit'];
+// Retain previously entered tiers without saving default zeros for new profiles.
+const storedFields=[...playerFields,'wisdom','resonance'];
+const battleItems=Object.entries(items).filter(([id])=>id!=='40' && id!=='41');
 const prefKey=p=>'profile:'+(p.ID?'id:'+p.ID:'name:'+p.Name.trim().toLowerCase());
 function persist() {
   const key=prefKey(s.player),settings={...s.settings};
   // Simulator defaults are never treated as manually entered values.
-  for(const field of playerFields)delete settings[field];
+  for(const field of storedFields)delete settings[field];
   save(key,{automatic:true,settings:{...settings,...s.inputs},calibration:s.calibration,
     calibrated:s.calibrated,zone:s.player.Zone,element:s.player.MagicType,enemy:s.player.Enemy});
   save('alias:'+s.player.Name.trim().toLowerCase(),key);
@@ -43,7 +46,7 @@ function preset(player,source,time) {
   s.player=player; s.time=time; s.source=source;
   const saved=get(prefKey(player));
   s.inputs={};
-  for(const key of playerFields)if(saved?.settings?.[key]!=null)s.inputs[key]=saved.settings[key];
+  for(const key of storedFields)if(saved?.settings?.[key]!=null)s.inputs[key]=saved.settings[key];
   s.calibrated=saved?.calibrated && saved.enemy===player.Enemy && saved.zone===player.Zone;
   Object.assign(s,loadProfileSettings(player,saved));
   s.useReports=false;
@@ -137,7 +140,7 @@ function render() {
   if(s.source==='Demo' && s.tab!=='market'){
     $('#view').innerHTML=`<section class="panel py-10 text-center">
       <h2 class="justify-center">Load a player to ${s.tab==='simulator'?'simulate a battle':'compare upgrades'}</h2>
-      <p class="mb-0">Enter a Manarion name or ID above. Potion tiers and Mana Conduit are optional and saved only in this browser.</p>
+      <p class="mb-0">Enter a Manarion name or ID above. Mana Conduit is saved only in this browser and defaults to level 0 if left blank.</p>
     </section>`;
   } else if(s.tab==='investments') {
     $('#view').innerHTML=`${view.farmingSummary(s)}<div class="layout"><section class="panel ranking">${view.rankedTable(s)}</section>
@@ -190,7 +193,7 @@ function marketPage() {
     <p>${s.marketSource} quotes${when}. Upgrade costs use the average of buy and sell orders in MD per unit, or the only available quote. Overrides take priority.</p>
     <form id="price-form">
       <div class="market-row"><span>Item</span><span>Buy</span><span>Sell</span><span>Unit price</span><span>Override (MD)</span></div>
-      ${Object.entries(items).map(([id,[name]])=>marketRow(id,name)).join('')}
+      ${battleItems.map(([id,[name]])=>marketRow(id,name)).join('')}
       <div role="alert" class="error"></div>
       <div class="actions"><button type="button" class="text-btn" data-act="clear">Clear overrides</button>${s.liveLookup?'':'<button type="button" class="btn" data-act="market-json">Import prices</button>'}<button class="btn primary">Save prices</button></div>
     </form>
@@ -290,7 +293,7 @@ function effects() {
   }
   if(!form.checkValidity()) {$('#effects').textContent='Check the values above.';return;}
   const f={...s.settings,...numbers(form)};
-  $('#effects').innerHTML=view.effects(s,f,brewing(s.player,f,s.currentPrices));
+  $('#effects').innerHTML=view.effects(s,f);
 }
 function importData(type) {
   try {
@@ -439,7 +442,7 @@ document.addEventListener('submit',event=>{
       }
       prices[key]=val;
     }
-    s.overrides=prices;save('prices',prices);render();toast('Prices saved and recommendations updated.');
+    saveOverrides(prices);render();toast('Prices saved and recommendations updated.');
   }
 });
 document.addEventListener('click',event=>{
@@ -451,7 +454,7 @@ document.addEventListener('click',event=>{
     case 'sync':sync(s.player.Name);break;
     case 'prices':sync();break;
     case 'market-json':loadDialog(true);break;
-    case 'clear':s.overrides={};save('prices',{});render();break;
+    case 'clear':saveOverrides({});render();break;
     case 'import':importData(id);break;
     case 'amounts':modal('Set purchase amounts',view.amountsForm(s));break;
     case 'reset-amounts':dialog.close();setSizes({});break;
@@ -481,7 +484,7 @@ document.addEventListener('click',event=>{
     }
     case 'reports':modal('Calibrate with two victories',reportDialog(s));break;
     case 'target':s.target=Number(id);showSimulator();break;
-    case 'manual':modal(icon('potion',22)+'Potions &amp; Mana Conduit',view.manualFields(s));effects();break;
+    case 'manual':modal(icon('sliders',22)+'Mana Conduit &amp; combat readings',view.manualFields(s));effects();break;
     case 'filter':s.filter=id;$('.ranking').innerHTML=view.rankedTable(s);break;
     case 'sort':s.order=s.sort===id?-s.order:['rank','spend','perLevel'].includes(id)?1:-1;s.sort=id;$('.ranking').innerHTML=view.rankedTable(s);break;
     case 'detail':{
@@ -497,8 +500,15 @@ document.addEventListener('click',event=>{
   }
 });
 window.addEventListener('hashchange',render);
+function saveOverrides(prices) {
+  const saved=get('prices')||{};
+  for(const [id] of battleItems)delete saved[id];
+  s.overrides=prices;
+  save('prices',{...saved,...prices});
+}
 async function start() {
-  s.overrides=get('prices')||{};
+  const saved=get('prices')||{};
+  s.overrides=Object.fromEntries(battleItems.filter(([id])=>saved[id]).map(([id])=>[id,saved[id]]));
   const last=get('last'), market=get('market');
   if (market) setMarket(market.prices,'Saved',market.time,market.quotes);
   if(last) preset(readPlayer(last.data),'Saved',last.at);

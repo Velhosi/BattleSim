@@ -82,7 +82,7 @@ function controls(s) {
       ${logComparison(s)}
       <p>Current Curse rank ${c.curse}. ${same?'Enemy HP already includes Curse.':`Test enemy HP ×${(.8**(s.settings.testCurse-c.curse)).toPrecision(4)}. Other pet effects stay fixed.`} Use 0 to test without it.</p>
       <button class="btn primary wide">Update simulation</button>
-      <button type="button" class="manual" data-act="manual">${icon('potion')}Potions &amp; Mana Conduit${icon('right',16)}</button>
+      <button type="button" class="manual" data-act="manual">${icon('sliders')}Mana Conduit &amp; combat readings${icon('right',16)}</button>
     </form>
     <section class="panel reports">
       <h2>${icon('guide')}${m.fitted?'Automatic simulation':'Battle reports'}</h2>
