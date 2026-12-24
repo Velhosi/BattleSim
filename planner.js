@@ -1,12 +1,12 @@
 import {elements, items, zones} from './data.js';
-import {defaultSize, quantity, battle, manaState, conduitLogCost, cost, mobGain, compareEfficiency} from './model.js';
+import {defaultSize, quantity, battle, manaState, conduitLogCost, cost, mobGain, compareEfficiency} from './model.js?v=6';
 import {icon, fmt, compact, md, esc, cap, groupNames, choice} from './ui.js';
-import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=5';
-import {profileModel} from './profile-model.js?v=5';
+import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=6';
+import {profileModel} from './profile-model.js?v=6';
 import {autoReadings} from './auto-stats.js';
 import {reportSettings} from './profile-settings.js';
 import {enemyRanges} from './enemy-curve.js?v=5';
-import {makeProjection} from './combat.js?v=4';
+import {makeProjection} from './combat.js?v=6';
 
 export function playerStatus(s) {
   const p=s.player;
@@ -73,7 +73,7 @@ function sortedRows(s) {
 const purchaseLabel=r=>'+'+fmt(r.count)+(r.count===1?' rank':' ranks');
 const costLabel=r=>r.spend==null?'No price':md(r.spend);
 const gainLabel=r=>r.gain==null?'—':`<span class="${r.gain>0?'positive':r.gain<0?'negative':'flat'}">${r.gain>0?'+':''}${fmt(r.gain)}</span>`;
-const baselineName=m=>m.purchaseBefore.power===m.before.power && m.purchaseBefore.curseRatio===m.before.curseRatio?'Win limit':'Before purchase · test settings';
+const baselineName=m=>m.purchaseBefore.power===m.before.power && m.purchaseBefore.curseRatio===m.before.curseRatio?'Recommended mob':'Recommended mob · test settings';
 
 function amountField(row) {
   if(!row.count)return '<small>Max rank</small>';
@@ -95,7 +95,7 @@ export function shardPicks(s) {
   const {steps,stop}=s.shardSequence;
   if(!steps.length) {
     const reason=stop==='range' || stop==='unknown'?'Shard gains are outside the tested range.':
-      'No shard boost clears a higher mob step at these amounts.';
+      'No shard boost raises the recommended mob at these amounts.';
     return `<p class="mx-4 mt-0 text-xs sm:mx-5">${reason}</p>`;
   }
   return `<section class="shard-picks">
@@ -125,7 +125,7 @@ export function rankedTable(s) {
     <div class="filters" aria-label="Upgrade category">${Object.entries(groupNames).map(([k,v])=>`<button data-act="filter" data-id="${k}" aria-pressed="${k===s.filter}">${v}</button>`).join('')}</div>
     </div>
     <div class="flex items-center justify-between gap-2 px-4 py-3 text-xs sm:px-5">
-      ${m?`<button class="mob-baseline" data-act="simulate">${baselineName(m)} <b>${levelLabel(m,m.purchaseBaseline)}</b><span class="hidden sm:inline"> · ${m.purchaseBaseline.level==null?'Below range':testScore(m.quantity,m.quantity)} · Step ${fmt(m.step)}</span>${icon('right',14)}</button>`:
+      ${m?`<button class="mob-baseline" data-act="simulate">${baselineName(m)} <b>${levelLabel(m,m.purchaseBaseline)}</b><span class="hidden sm:inline"> · ${m.purchaseBaseline.level==null?'Below range':'1 hit to spare'}</span>${icon('right',14)}</button>`:
         `<button class="text-btn" data-act="simulate">Check simulation ${icon('right',14)}</button>`}
       <button class="text-btn shrink-0" data-act="amounts">${icon('sliders',14)}Set amounts</button>
     </div>
@@ -144,7 +144,7 @@ export function rankedTable(s) {
         <td class="end">${icon('right',14)}</td>
       </tr>`).join('')}</tbody>
     </table>
-    <div class="px-4 py-3 text-xs leading-5 text-zinc-400 sm:px-5">Change amounts using numbers, K or M. ${m?'Each row shows one purchase from your current build.':'Strength estimates are unavailable for this profile.'}</div>`;
+    <div class="px-4 py-3 text-xs leading-5 text-zinc-400 sm:px-5">Change amounts using numbers, K or M. ${m?'Each row shows one purchase from your current build. Rank follows the lowest MD per recommended mob level.':'Strength estimates are unavailable for this profile.'}</div>`;
 }
 
 export const amountGroups=[
@@ -172,8 +172,8 @@ export function recommendation(s) {
   const heading='<h2>Next 5 upgrades</h2>';
   if(!m)return heading+`<p>${unavailable(s)}</p><button class="btn wide" data-act="simulate">Open simulator</button>`;
   const notes={
-    unknown:'The starting win limit is below the tested range.',
-    flat:'No priced purchase gains another level. Try a smaller mob step or a larger purchase amount.',
+    unknown:'No starting mob in the tested range leaves a hit to spare.',
+    flat:'No priced purchase raises the recommended mob. Try a larger purchase amount.',
     unpriced:'Add missing quotes in Market prices to compare costs.',
     range:'The remaining projections reach the end of the tested mob range.',
     max:'No full purchase fits within the remaining ranks.'
@@ -183,7 +183,7 @@ export function recommendation(s) {
   if(!steps.length)return heading+notice+`<button class="btn wide" data-act="simulate">Open simulator</button>`;
   const last=steps.at(-1);
   return `${heading}
-    <p class="mt-1 mb-3 text-xs">Lowest MD per level · Starting limit ${levelLabel(m,baseline)}</p>
+    <p class="mt-1 mb-3 text-xs">From recommended mob ${levelLabel(m,baseline)}<br>Lowest MD per level after each purchase</p>
     <ol class="upgrade-sequence">
       ${steps.map((r,i)=>`<li><button data-act="upgrade-step" data-id="${i}">
         <span class="step-index">${i+1}</span>
@@ -217,7 +217,7 @@ export function stepDetails(s,index,shards=false) {
     ['Step cost',money(step.spend)],
     [shards?(purchases>1?'Average shards per level':'Shards per level'):
       (purchases>1?'Average MD per level':'MD per level'),money(step.perLevel)],
-    ['Win limit',levelLabel(m,before)+' → '+reach],
+    ['Recommended mob',levelLabel(m,before)+' → '+reach],
     ['Step gain',gainLabel(step)+' levels'],
     ...(index>0?[
       ['Gain since start',gainLabel({gain:step.mob.level-baseline.level})+' levels'],
@@ -230,10 +230,17 @@ export function stepDetails(s,index,shards=false) {
   const lead=bulk.length?`This step combines ${fmt(purchases)} purchases of ${fmt(step.size)} ranks.`:
     `${step.name} had the lowest cost per level for ${fmt(purchases)} ${purchases===1?'purchase':'consecutive purchases'}.`;
   const comparison=second?`The first comparison favored ${step.name} at ${money(step.firstRate)} per level over ${second.name} +${fmt(second.size)} at ${money(second.perLevel)} per level.`:
-    'Only this upgrade increased the win limit at the start of the step among eligible options.';
+    'Only this upgrade raised the recommended mob at the start of the step among eligible options.';
+  const single=index>0 && !shards && s.rows?.find(r=>r.id===step.id && r.count===step.firstCount);
+  const changed=single && single.gain!=null && (single.gain!==step.firstGain || single.perLevel!==step.firstRate);
+  const singleRate=single?.perLevel==null?'':` · ${money(single.perLevel)}/level`;
   return `<h2>${step.name} · ${purchaseLabel(step)}</h2>
     <p>${lead} ${comparison}${step.tied?' Equal rates favor the smaller total cost.':''}</p>
-    ${bulk.length?`<div class="callout">When no single purchase raised the win limit, the simulator compared larger purchases of each boost.
+    ${changed?`<div class="callout"><b>${step.name} +${fmt(step.firstCount)} · One purchase</b>
+      <div class="between mt-1"><span>Current build</span><span>${gainLabel(single)} levels${singleRate}</span></div>
+      <div class="between"><span>After step ${index}</span><span>${gainLabel({gain:step.firstGain})} levels · ${money(step.firstRate)}/level</span></div>
+    </div>`:''}
+    ${bulk.length?`<div class="callout">When no single purchase raised the recommended mob, the simulator compared larger purchases of each boost.
       ${bulk.map(b=>`<div class="mt-1">From rank ${fmt(b.start)}, another ${fmt(b.count)} ranks gained ${fmt(b.gain)} levels.</div>`).join('')}</div>`:''}
     ${alt?`<div class="callout">
       <b>Stopping at ${reach}?</b>
@@ -241,7 +248,7 @@ export function stepDetails(s,index,shards=false) {
       <button class="text-btn mt-1" data-act="simulate-savings" data-id="${index}"${replayFlag}>Simulate lower cost ${icon('arrow',15)}</button>
     </div>`:''}
     <dl>${lines.map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
-    <p>${index?'The replay includes earlier steps. ':''}The win limit requires all ${m.quantity} tests to pass.</p>
+    <p>${index?'The replay includes earlier steps. ':''}Each recommendation leaves one hit to spare in every test.</p>
     <button class="btn primary wide" data-act="simulate-step" data-id="${index}"${replayFlag}>Simulate ${index?'through step '+(index+1):'this upgrade'} ${icon('arrow',15)}</button>`;
 }
 
@@ -311,17 +318,13 @@ export function detail(s,r) {
   const result = r.result??s.evaluate({[r.id]:r.count});
   const m=s.model;
   const target=m && (r.mob??m.project(result));
-  const exactBefore=m?.recommended(m.purchaseBefore);
-  const exactAfter=m?.recommended(m.build(result));
   const purchases=r.count/r.size;
   const steps=[...new Set([1,...[.25,.5,.75,1].map(t=>Math.ceil(t*purchases))])].map(n=>n*r.size);
   const formula = r.type==='dust' ? '1,000 × rank² MD' : r.type==='shard' ? '2 × rank shards' :
     r.id===24 ? 'Rank in Mana Shield tomes' : 'Rank³ tomes';
   const lines=[
     ...(m?[
-      [baselineName(m),levelLabel(m,m.purchaseBaseline)],
-      ['Projected mob level',levelLabel(m,target)+deltaLabel(m,target,m.purchaseBaseline)],
-      ['Recommended mob · 1 hit to spare',levelLabel(m,exactBefore,m.minStrength)+' → '+levelLabel(m,exactAfter,m.minStrength)+deltaLabel(m,exactAfter,exactBefore)]
+      [baselineName(m)+' · 1 hit to spare',levelLabel(m,m.purchaseBaseline,m.minStrength)+' → '+levelLabel(m,target,m.minStrength)+deltaLabel(m,target,m.purchaseBaseline)]
     ]:[]),
     ...(r.defaultGain!=null?[[fmt(defaultSize(r))+' ranks at default size',gainLabel({gain:r.defaultGain})+' strength']]:[]),
     ['Upgrade',purchaseLabel(r)],
@@ -338,7 +341,7 @@ export function detail(s,r) {
       <div><span>Rank</span><span>Total cost</span><span>Mob level</span></div>
       ${steps.map(n=>`<div><span>${fmt(r.level+n)}</span>${md(cost(r,n))}<b>${levelLabel(m,m.project(s.evaluate({[r.id]:n})))}</b></div>`).join('')}
     </div>`:''}
-    ${m?`<p>Each estimate requires a win in all ${m.quantity} tests. ${target.level===m.purchaseBaseline.level && !target.capped && target.level!=null?'This purchase does not reach the next mob step. Try a smaller step in Battle simulator.':''}</p>`:'<p>Mob gain needs a supported enemy curve or optional battle reports.</p>'}
+    ${m?`<p>Each estimate requires a win with one hit to spare in every test. ${target.level===m.purchaseBaseline.level && !target.capped && target.level!=null?'This purchase does not raise the recommended mob. Try a larger amount.':''}</p>`:'<p>Mob gain needs a supported enemy curve or optional battle reports.</p>'}
     ${[21,22,23,41,44,49].includes(r.id)?`<p>${result.sustain==null?'Check mana sustain before investing. Set measured mana or Overflow in More settings.':result.sustain<0?'Estimated mana use exceeds regeneration.':'Estimated mana regeneration covers casting with this upgrade.'}</p>`:''}
     <button data-act="solo" data-id="${r.id}" class="btn primary wide">Simulate this upgrade ${icon('arrow')}</button>`;
 }
@@ -390,10 +393,10 @@ export function effects(s,f) {
       catch { /* Invalid readings will be flagged when settings are applied. */ }
     }
   }
-  const target=sim?.purchaseBaseline;
+  const target=sim?.recommended(sim.purchaseBefore);
   return `<div class="callout">
       <div class="between">Mana cost multiplier <b>10<sup>${fmt(conduitLogCost(f.conduit+f.extraConduit))}</sup>×</b></div>
-      ${f.extraConduit?`<div class="between">Mob with extra Conduit <b>${target?levelLabel(sim,target)+deltaLabel(sim,target):m.observed==null?'Add a reading':'Unavailable'}</b></div>`:''}
+      ${f.extraConduit?`<div class="between">Recommended mob with extra Conduit <b>${target?levelLabel(sim,target)+deltaLabel(sim,target,sim.recommended(sim.before)):m.observed==null?'Add a reading':'Unavailable'}</b></div>`:''}
     </div>`;
 }
 

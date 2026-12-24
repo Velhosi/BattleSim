@@ -1,8 +1,8 @@
 import {drownerLog,drownerLog260,estimateEncounter,incomingScale,simulateBattle} from './estimates.js?v=5';
-import {enemyHitMultiplier,evaluator,manaState,scenarioFor} from './model.js';
+import {enemyHitMultiplier,evaluator,manaState,scenarioFor} from './model.js?v=6';
 import {enemyCurve,enemyRanges} from './enemy-curve.js?v=5';
 import {autoReadings} from './auto-stats.js';
-import {projectionRange,validSpreads} from './combat.js?v=4';
+import {projectionRange,validSpreads} from './combat.js?v=6';
 
 // Search in single levels, even when upgrades use a coarser mob step.
 // A death on the same hit is a defense limit, not an extra attack.

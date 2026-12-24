@@ -1,4 +1,13 @@
-import {compareEfficiency, cost, costPerLevel, maxSize, mobGain, quantity} from './model.js';
+import {compareEfficiency, cost, costPerLevel, maxSize, mobGain, quantity} from './model.js?v=6';
+
+// Give all purchase comparisons the dashboard's exact one-hit target.
+// Keep the stepped win limit available for the separate gear comparison.
+export function forInvestments(model) {
+  if(!model || model.purchaseGoal==='recommended')return model;
+  return {...model,purchaseGoal:'recommended',
+    purchaseBaseline:model.recommended(model.purchaseBefore),
+    project:factors=>model.recommended(model.build(factors))};
+}
 
 // If a later purchase clears the same round without an earlier upgrade,
 // show what could be saved when stopping here. Keep the sequence intact
@@ -114,7 +123,7 @@ function sequence(rows,evaluate,model,maxGroups,maxPurchases,shards) {
       if(steps.length===maxGroups)return finish('switch',row.name);
       run={id:row.id,type:row.type,name:row.name,item:row.item,size:row.size,
         level:row.level+(counts[row.id]||0),count:0,spend:0n,before:previous,tied:false,
-        firstRate:costPerLevel(spend,best.gain),bulk:[],
+        firstRate:costPerLevel(spend,best.gain),firstGain:best.gain,firstCount:best.count,bulk:[],
         runnerUp:second && {name:second.row.name,size:second.count,perLevel:costPerLevel(second.spend,second.gain)}};
       steps.push(run);
     }

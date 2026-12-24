@@ -1,16 +1,16 @@
 import {lookup,playerPath} from './lookup.js';
 import {items, sample, samplePrices, marketSnapshot, readPlayer, parseAmount} from './data.js';
-import {scenarioFor, upgrades, rankOptions, evaluator, maxSize, manaState} from './model.js';
-import {capture, combatKeys, makeProjection} from './combat.js?v=4';
+import {scenarioFor, upgrades, rankOptions, evaluator, maxSize, manaState} from './model.js?v=6';
+import {capture, combatKeys, makeProjection} from './combat.js?v=6';
 import {parseBattleLog} from './log-parser.js';
-import {fightPage, reportDialog} from './fight-view.js?v=5';
-import {profileModel} from './profile-model.js?v=5';
+import {fightPage, reportDialog} from './fight-view.js?v=6';
+import {profileModel} from './profile-model.js?v=6';
 import {compatibleReports,loadProfileSettings,reportSettings} from './profile-settings.js';
 import {profileEncounter} from './estimate-view.js?v=5';
-import {nextUpgrades, nextShardUpgrades} from './forecast.js';
+import {forInvestments, nextUpgrades, nextShardUpgrades} from './forecast.js?v=6';
 import {optimizePinnacle} from './pinnacle.js';
 import {icon, esc, fmt} from './ui.js';
-import * as view from './planner.js?v=5';
+import * as view from './planner.js?v=6';
 
 const $ = sel=>document.querySelector(sel);
 const dialog=$('dialog');
@@ -83,6 +83,7 @@ function compute() {
     s.model=profileModel(s.player,s.settings);
     s.evaluate=s.model?.evaluate??evaluator(s.player,s.settings);
   }
+  s.model=forInvestments(s.model);
   const opts=upgrades(s.player,s.currentPrices,s.settings);
   if (s.settings.testCurse!=null && s.settings.testCurse!==s.player.combat?.curse)
     s.combatWarning+=' Testing Curse level '+s.settings.testCurse+' after upgrades.';

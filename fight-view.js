@@ -1,5 +1,5 @@
 import {icon, compact, fmt, choice, esc, pct, md} from './ui.js';
-import {mobGain} from './model.js';
+import {mobGain} from './model.js?v=6';
 import {compatibleReports} from './profile-settings.js';
 
 export function testScore(wins,total) {
@@ -190,14 +190,13 @@ export function fightPage(s) {
   const {selected,options,summary}=comparison(s);
   const before=selected?m.purchaseBefore:m.before;
   const after=selected?m.build(selected.result??s.evaluate(selected.counts??{[selected.id]:selected.count})):m.purchaseBefore;
-  const baseline=selected?m.purchaseBaseline:m.baseline;
   const label=before.power!==m.before.power || before.curseRatio!==m.before.curseRatio?'Before purchase':'Current';
   const upgraded=selected?'Upgraded':'Test settings';
-  const predicted=m.ceiling(after);
   const recommended=m.recommended(before), projected=m.recommended(after);
   const limit=m.exactCeiling(before), upgradedLimit=m.exactCeiling(after);
-  // Replaying a table row starts at its displayed step. Either exact
-  // recommendation can be selected independently above the replay.
+  // Purchase replays start at the exact target shown in the plan. The
+  // mob step only controls manual navigation and the gear comparison.
+  const predicted=selected?.mob??projected;
   const target=Math.max(m.minStrength,Math.min(m.maxStrength,s.target??predicted.level??m.hi?.level??s.player.Enemy));
   const base=m.test(target,before), next=m.test(target,after);
   const above=limit.level!=null && !limit.capped?m.test(limit.level+1,before):null;
@@ -220,10 +219,6 @@ export function fightPage(s) {
       <strong>Win limit</strong>
       <span>${mob(limit)} → ${mob(upgradedLimit)} ${deltaLabel(m,upgradedLimit,limit)}</span>
     </div>
-    ${m.step>1?`<div class="step-comparison">
-      <strong>Upgrade table · Step ${fmt(m.step)}</strong>
-      <span>${levelLabel(m,baseline)} → ${levelLabel(m,predicted)} ${deltaLabel(m,predicted,baseline)}</span>
-    </div>`:''}
     <p>The win limit requires a win in every test. ${above?`At ${jump(limit.level+1,fmt(limit.level+1))}, the starting build passed ${above.wins}/${above.total} tests.`:
       limit.capped?'The starting build passes at the highest modeled strength.':'No modeled level passes every test on the starting build.'}
       These checks cannot guarantee a win in game.</p>

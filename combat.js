@@ -1,4 +1,4 @@
-import {affordableIncrement, allocate, ariesFactor, compareGain, cost, enemyHitMultiplier, evaluator, mobGain} from './model.js';
+import {affordableIncrement, allocate, ariesFactor, compareGain, cost, enemyHitMultiplier, evaluator, mobGain} from './model.js?v=6';
 
 // Enemy growth is a local fit to two victories on the same build. Work in
 // fractions of the upper fight's health so late-game HP never becomes a counter.
@@ -215,15 +215,24 @@ export function projectionRange({minLevel,maxLevel,minStrength=minLevel,maxStren
   // on a different round, so compare against that fight's own next hit,
   // including enrage and before any further healing.
   function exactCeiling(b,requireSpareHit=false) {
-    return highest(minStrength,maxStrength,1,level=>{
+    const survives=(level,out,inc)=>{
+      if(!requireSpareHit)return encounter(level,b,out,inc);
+      const f=encounter(level,b,out,inc,'summary');
+      return f.win && Number.isFinite(f.nextHit) && f.health>f.nextHit;
+    };
+    const clearsAll=level=>{
       for(const out of outgoing)for(const inc of incoming) {
-        if(requireSpareHit) {
-          const f=encounter(level,b,out,inc,'summary');
-          if(!f.win || !Number.isFinite(f.nextHit) || !(f.health>f.nextHit))return false;
-        } else if(!encounter(level,b,out,inc))return false;
+        if(!survives(level,out,inc))return false;
       }
       return true;
-    });
+    };
+    if(!requireSpareHit || quantity===1)return highest(minStrength,maxStrength,1,clearsAll);
+    // Every valid recommendation must pass this corner. Find its upper
+    // bound first, then verify every other case at that strength. Another
+    // round can change healing, so fall back to the full search if needed.
+    const bound=highest(minStrength,maxStrength,1,level=>survives(level,outgoing[0],incoming.at(-1)));
+    if(bound.level==null || clearsAll(bound.level))return bound;
+    return highest(minStrength,maxStrength,1,clearsAll);
   }
   return {quantity,step,spread,incomingSpread,maxLevel,minLevel,minStrength,maxStrength,exactCeiling,
     recommended:b=>exactCeiling(b,true),

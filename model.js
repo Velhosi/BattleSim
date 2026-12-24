@@ -275,7 +275,16 @@ export function rankOptions(options, evaluate, goal, budget, model=null) {
     const value = model ? gain??0 : spend ? (result.log[goal]??0)/Number(spend) : 0;
     const perLevel = costPerLevel(spend,gain);
     return {...option,count,spend,result,mob,gain,defaultGain,value,perLevel,overBudget:budget!=null && spend!=null && spend>budget};
-  }).sort((a,b) => model ? compareGain(a,b) : b.value-a.value || a.id-b.id);
+  }).sort((a,b) => {
+    if(!model)return b.value-a.value || a.id-b.id;
+    // Match the plan's first purchase, including exact rate ties. Leave
+    // unpriced and zero-gain options visible after the ranked purchases.
+    if(model.purchaseGoal==='recommended') {
+      if(a.perLevel!=null && b.perLevel!=null)return compareEfficiency(a,b);
+      if(a.perLevel!=null || b.perLevel!=null)return a.perLevel==null?1:-1;
+    }
+    return compareGain(a,b);
+  });
   return rows.map((r,i) => ({...r,rank:i+1}));
 }
 
