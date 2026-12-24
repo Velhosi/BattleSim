@@ -29,7 +29,7 @@ const shards = [
   ['Crit chance','Increases the expected number of critical hits.'],
   ['Crit damage','Makes critical hits stronger.'],
   ['Haste','Lets you cast more frequently.'],
-  ['Health','Adds health without changing your opening shield.'],
+  ['Health','Increases maximum HP and natural healing by the same factor. Your opening shield stays the same.'],
   ['Ward boost','Multiplies ward, including gear and Mana Dust upgrades.'],
   ['Focus','Overcomes part of the enemy’s ward.'],
   ['Mana','Increases mana, regeneration and the size of an existing Mana Shield.'],

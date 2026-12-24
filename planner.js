@@ -1,12 +1,12 @@
 import {elements, items, zones} from './data.js';
 import {defaultSize, quantity, battle, manaState, conduitLogCost, cost, mobGain, compareEfficiency} from './model.js';
 import {icon, fmt, compact, md, esc, cap, groupNames, choice} from './ui.js';
-import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=3';
-import {profileModel} from './profile-model.js';
+import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=4';
+import {profileModel} from './profile-model.js?v=4';
 import {autoReadings} from './auto-stats.js';
 import {reportSettings} from './profile-settings.js';
-import {enemyRanges} from './enemy-curve.js';
-import {makeProjection} from './combat.js';
+import {enemyRanges} from './enemy-curve.js?v=4';
+import {makeProjection} from './combat.js?v=4';
 
 export function playerStatus(s) {
   const p=s.player;
@@ -22,9 +22,10 @@ export function playerStatus(s) {
 function unavailable(s) {
   const bounds=enemyRanges[s.player?.Zone];
   if(!s.player?.Enemy)return 'No mob is selected on this profile. Select one in Manarion and load the player again.';
-  if(!bounds)return 'This zone has no measured enemy curve yet. Costs are available for this build.';
+  const local='For a local estimate, open Battle simulator and add two victories at different strengths with the same build.';
+  if(!bounds)return 'This zone has no shared enemy measurements yet. '+local;
   if(s.player.Enemy<bounds[0] || s.player.Enemy>bounds[1])
-    return `The selected mob is outside the modeled range of ${fmt(bounds[0])}–${fmt(bounds[1])} for this zone.`;
+    return `The selected mob is outside the modeled range of ${fmt(bounds[0])}–${fmt(bounds[1])} for this zone. ${local}`;
   return 'The profile is missing combat stats needed for this fight. Check that battle gear is equipped.';
 }
 
@@ -40,22 +41,21 @@ export function farmingSummary(s) {
   const m=s.model;
   if(!m || !s.currentFight)return '';
   const {wins,total,normal}=s.currentFight, active=s.player.Enemy;
-  const target=m.exactCeiling(m.before);
+  const target=m.recommended(m.before),limit=m.exactCeiling(m.before);
   const result=wins===total&&!marginWarning(s.currentFight)?'positive':wins?'tight':'negative';
   const direction=target.level>active?'Up':target.level<active?'Down':'Hold';
   const change=target.level===active?'Hold here':direction+' '+fmt(Math.abs(target.level-active));
   const point=(label,value,level,detail)=>`<button data-act="replay" data-id="${level??''}" ${level==null?'disabled':''}>
     <small>${label}</small><span>${value} ${icon('right',15)}</span><small>${detail}</small></button>`;
-  const nextLevel=target.level==null?m.minStrength:target.level+1;
-  const next=target.capped?null:m.test(nextLevel,m.before);
-  const nextCard=next?point(target.level==null?'Lowest tested mob':'One level higher',fmt(nextLevel),nextLevel,
-    `<span class="${next.wins?'tight':'negative'}">${testScore(next.wins,next.total)}</span> · ${fmt(next.normal.hits)} hits`):
-    point('One level higher','—',null,'Outside modeled range');
+  const score=testScore(m.quantity,m.quantity);
+  const gap=target.level==null?0:limit.level-target.level;
+  const limitNote=limit.capped?'Search limit reached':gap>0?'+'+fmt(gap)+' vs. target':'';
   return `<section class="panel farm-summary" aria-label="Current build mob estimates">
     ${point('Current mob',fmt(active),active,`<span class="${result}">${testScore(wins,total)}</span> · ${fmt(normal.hits)} hits`)}
     ${point('Recommended mob',target.level==null?'—':levelLabel(m,target),target.level,
-      target.level==null?'No mob passed every test':`<span class="positive">${testScore(m.quantity,m.quantity)}</span> · ${target.capped?'Search limit reached':change}`)}
-    ${nextCard}
+      target.level==null?'No mob with a hit to spare':`<span class="positive">1 hit to spare</span> · ${target.capped?'Search limit reached':change}`)}
+    ${point('Win limit',limit.level==null?'—':levelLabel(m,limit),limit.level,
+      limit.level==null?'No mob passed every test':score+(limitNote?' · '+limitNote:''))}
   </section>`;
 }
 
@@ -300,8 +300,8 @@ export function detail(s,r) {
   const result = r.result??s.evaluate({[r.id]:r.count});
   const m=s.model;
   const target=m && (r.mob??m.project(result));
-  const exactBefore=m?.exactCeiling(m.purchaseBefore);
-  const exactAfter=m?.exactCeiling(m.build(result));
+  const exactBefore=m?.recommended(m.purchaseBefore);
+  const exactAfter=m?.recommended(m.build(result));
   const purchases=r.count/r.size;
   const steps=[...new Set([1,...[.25,.5,.75,1].map(t=>Math.ceil(t*purchases))])].map(n=>n*r.size);
   const formula = r.type==='dust' ? '1,000 × rank² MD' : r.type==='shard' ? '2 × rank shards' :
@@ -310,7 +310,7 @@ export function detail(s,r) {
     ...(m?[
       [baselineName(m),levelLabel(m,m.purchaseBaseline)],
       ['Projected mob level',levelLabel(m,target)+deltaLabel(m,target,m.purchaseBaseline)],
-      ['Recommended mob',levelLabel(m,exactBefore,m.minStrength)+' → '+levelLabel(m,exactAfter,m.minStrength)+deltaLabel(m,exactAfter,exactBefore)]
+      ['Recommended mob · 1 hit to spare',levelLabel(m,exactBefore,m.minStrength)+' → '+levelLabel(m,exactAfter,m.minStrength)+deltaLabel(m,exactAfter,exactBefore)]
     ]:[]),
     ...(r.defaultGain!=null?[[fmt(defaultSize(r))+' ranks at default size',gainLabel({gain:r.defaultGain})+' strength']]:[]),
     ['Upgrade',purchaseLabel(r)],

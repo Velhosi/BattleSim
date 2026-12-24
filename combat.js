@@ -211,15 +211,22 @@ export function projectionRange({minLevel,maxLevel,minStrength=minLevel,maxStren
       return requireSpareHit ? result.win && result.health>result.nextHit && result.hits<=hitLimit : result;
     });
   }
-  // Recommendations require a win in every active scenario, down to a
-  // single level, even at the ends omitted by the comparison grid.
-  function exactCeiling(b) {
+  // Check every scenario at single-level precision. Each fight may end
+  // on a different round, so compare against that fight's own next hit,
+  // including enrage and before any further healing.
+  function exactCeiling(b,requireSpareHit=false) {
     return highest(minStrength,maxStrength,1,level=>{
-      for(const out of outgoing)for(const inc of incoming)if(!encounter(level,b,out,inc))return false;
+      for(const out of outgoing)for(const inc of incoming) {
+        if(requireSpareHit) {
+          const f=encounter(level,b,out,inc,'summary');
+          if(!f.win || !Number.isFinite(f.nextHit) || !(f.health>f.nextHit))return false;
+        } else if(!encounter(level,b,out,inc))return false;
+      }
       return true;
     });
   }
   return {quantity,step,spread,incomingSpread,maxLevel,minLevel,minStrength,maxStrength,exactCeiling,
+    recommended:b=>exactCeiling(b,true),
     baseline:ceiling(before),before,
     purchaseBefore,purchaseBaseline:ceiling(purchaseBefore),build,ceiling,
     bufferedCeiling:(b,hitLimit)=>ceiling(b,true,hitLimit),test,encounter,project:f=>ceiling(build(f))};

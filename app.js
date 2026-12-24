@@ -1,16 +1,16 @@
 import {lookup,playerPath} from './lookup.js';
 import {items, sample, samplePrices, marketSnapshot, readPlayer, parseAmount} from './data.js';
 import {scenarioFor, upgrades, rankOptions, evaluator, maxSize, manaState} from './model.js';
-import {capture, combatKeys, makeProjection} from './combat.js';
+import {capture, combatKeys, makeProjection} from './combat.js?v=4';
 import {parseBattleLog} from './log-parser.js';
-import {fightPage, reportDialog} from './fight-view.js?v=3';
-import {profileModel} from './profile-model.js';
+import {fightPage, reportDialog} from './fight-view.js?v=4';
+import {profileModel} from './profile-model.js?v=4';
 import {compatibleReports,loadProfileSettings,reportSettings} from './profile-settings.js';
-import {profileEncounter} from './estimate-view.js';
+import {profileEncounter} from './estimate-view.js?v=4';
 import {nextUpgrades, nextShardUpgrades} from './forecast.js';
 import {optimizePinnacle} from './pinnacle.js';
 import {icon, esc, fmt} from './ui.js';
-import * as view from './planner.js?v=3';
+import * as view from './planner.js?v=4';
 
 const $ = sel=>document.querySelector(sel);
 const dialog=$('dialog');
@@ -411,9 +411,9 @@ document.addEventListener('submit',event=>{
     } catch(err){$('#report-error').textContent=err.message;}
   } else if(form.id==='mob-form'){
     const edits=numbers(form);
-    const {benchmark,defaultSpread}=s.model;
+    const {fitted,defaultIncoming,defaultSpread}=s.model;
     s.settings={...s.settings,...edits};
-    if(benchmark && edits.spread===defaultSpread && edits.incomingSpread===benchmark.spread) {
+    if(fitted && edits.spread===defaultSpread && edits.incomingSpread===defaultIncoming) {
       // Keep automatic ranges adaptive when only mob step or Curse changed.
       delete s.settings.spread;
       delete s.settings.incomingSpread;
@@ -464,7 +464,7 @@ document.addEventListener('click',event=>{
     case 'log-spread':{
       const form=$('#mob-form'), fields=form.elements;
       fields.spread.value=act==='auto-spread'?s.model.defaultSpread:act==='stress-spread'?1:0;
-      fields.incomingSpread.value=s.model.benchmark.spread;
+      fields.incomingSpread.value=s.model.defaultIncoming;
       if(act!=='log-spread')form.requestSubmit();
       break;
     }

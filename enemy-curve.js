@@ -1,12 +1,10 @@
-import {calculateEnemyStats,drownerAttack,drownerAttack260,drownerLog260,drownerHPGrowth,drownerLevel,worldburnerLevel} from './estimates.js';
+import {calculateEnemyStats,convertAttack,drownerAttack,drownerAttack260,drownerLog260,
+  drownerHPGrowth,drownerLevel,lowerDrownerLevel,worldburnerLevel} from './estimates.js?v=4';
 
 // Only used by the automatic forecast. Keep calculateEnemyStats strict so
 // independent checks can still distinguish measurements from extensions.
-export const enemyRanges={
-  worldshapers_domain:[100000,800000],
-  maelstroms_eye:[660000,730000],
-  blazing_core:[worldburnerLevel-10000,worldburnerLevel+10000]
-};
+const bossRange=Object.freeze([100000,800000]);
+export const enemyRanges={worldshapers_domain:bossRange,maelstroms_eye:bossRange,blazing_core:bossRange};
 const attackGrowth=1.062e30/9.9e24; // Worldshaper, 600k to 800k
 
 function logLine(level,lo,hi,a,b) {
@@ -37,6 +35,11 @@ function worldshaper(level,curse) {
   return {...enemy,source,extrapolated:level<150000};
 }
 
+// The first measured Worlddrowner attacks are at 715,900. For the
+// long gap below them, use two closer, normalized Worldshaper samples.
+const waterReference=level=>convertAttack(worldshaper(level,0).rawAttack,'worldshapers_domain','maelstroms_eye');
+const water650=waterReference(650120),water705=waterReference(705920);
+const water715=drownerAttack*attackGrowth**((715900-drownerLevel)/200000);
 function worlddrowner(level,curse) {
   const sample=x=>calculateEnemyStats('maelstroms_eye',x,curse);
   const enemy=sample(Math.min(717300,level));
@@ -52,10 +55,15 @@ function worlddrowner(level,curse) {
   // Interpolate the two Ward- and enrage-adjusted samples only between
   // them. Over 225 levels, sampling noise can bias a long extrapolation.
   const end=drownerLog260.strength;
-  enemy.rawAttack=level<drownerLevel ? drownerAttack*attackGrowth**((level-drownerLevel)/200000)
+  enemy.rawAttack=level<705920 ? logLine(level,650120,705920,water650,water705)
+    : level<715900 ? logLine(level,705920,715900,water705,water715)
+    : level<drownerLevel ? drownerAttack*attackGrowth**((level-drownerLevel)/200000)
     : level>end ? drownerAttack260*attackGrowth**((level-end)/200000)
     : logLine(level,drownerLevel,end,drownerAttack,drownerAttack260);
-  const extrapolated=level<715900 || level>end;
+  if(level<715900)return {...enemy,provisional:true,extrapolated:true,
+    source:'Worlddrowner · shared attack estimate',
+    projectionNote:'Worlddrowner HP and Ward use local data. Estimated attack uses Worldshaper measurements. Check your fight before moving up.'};
+  const extrapolated=level>end;
   return {...enemy,extrapolated,source:extrapolated?'Worlddrowner · extended fit':'Worlddrowner · fitted attack'};
 }
 
@@ -76,11 +84,54 @@ function worldburner(level,curse) {
   };
 }
 
+// Interpolate uncursed HP, Ward and attack in the target zone's units.
+// Apply the loaded player's Curse only after joining the two readings.
+function betweenSamples(level,a,b) {
+  const value=key=>logLine(level,a.level,b.level,a[key],b[key]);
+  return {baseEnemyHP:value('baseEnemyHP'),enemyWard:value('enemyWard'),rawAttack:value('rawAttack')};
+}
+
+// Outside the original fitted intervals, join at actual Worldshaper
+// samples. The 465,400 measurement also fills the 400k–600k gap for
+// Worldshaper. Keep the independent research table unchanged.
+function extendBoss(zone,name,fit,low,high,nextSample) {
+  const shared=level=>{
+    const source=level===lowerDrownerLevel?'maelstroms_eye':'worldshapers_domain';
+    const stats=source==='worldshapers_domain'?worldshaper(level,0):calculateEnemyStats(source,level);
+    return {...stats,level,rawAttack:convertAttack(stats.rawAttack,source,zone)};
+  };
+  const shaper=zone==='worldshapers_domain';
+  const below=[400000,lowerDrownerLevel,600000].map(shared);
+  if(!shaper)below.push(shared(650120),{...fit(low,0),level:low});
+  const above=nextSample?[{...fit(high,0),level:high},shared(nextSample)]:[];
+  return (level,curse)=>{
+    if(shaper && level<=400000)return fit(level,curse);
+    if(level>=low && level<=high)return fit(level,curse);
+    const points=level<low?below:above;
+    const i=points.findIndex(point=>point.level>=level);
+    const stats=i<=0?shared(level):points[i].level===level?points[i]:betweenSamples(level,points[i-1],points[i]);
+    const {baseEnemyHP,enemyWard,rawAttack}=stats;
+    const localSample=zone==='maelstroms_eye' && level===lowerDrownerLevel;
+    const nearby=level>400000 && level<600000;
+    return {baseEnemyHP,enemyHP:baseEnemyHP*.8**curse,enemyWard,rawAttack,enemyFocus:.616*level**1.4,
+      provisional:true,extrapolated:!localSample,
+      source:name+(localSample?' · one measurement':' · shared boss estimate'),
+      projectionNote:nearby
+        ? 'Provisional estimate using one Worlddrowner fight at 465,400 and Worldshaper data at 400,000 and 600,000. Check your fight before moving up.'
+        : 'Provisional '+name+' estimate. This range uses measurements from other bosses. Check your fight before moving up.'};
+  };
+}
+
+const automaticCurves={
+  worldshapers_domain:extendBoss('worldshapers_domain','Worldshaper',worldshaper,600000,bossRange[1]),
+  maelstroms_eye:extendBoss('maelstroms_eye','Worlddrowner',worlddrowner,660000,730000,735725),
+  blazing_core:extendBoss('blazing_core','Worldburner',worldburner,worldburnerLevel-10000,worldburnerLevel+10000,705920)
+};
+
 export function enemyCurve(zone,level,curse=0) {
   if(!Object.hasOwn(enemyRanges,zone) || !Number.isFinite(level) || !Number.isInteger(curse) ||
       curse<0 || curse>500)return null;
   const [min,max]=enemyRanges[zone];
   if(level<min || level>max)return null;
-  if(zone==='blazing_core')return worldburner(level,curse);
-  return zone==='worldshapers_domain'?worldshaper(level,curse):worlddrowner(level,curse);
+  return automaticCurves[zone](level,curse);
 }

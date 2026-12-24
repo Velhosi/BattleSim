@@ -40,7 +40,7 @@ function enrageSummary(c) {
 
 function logComparison(s) {
   const m=s.model, log=m.benchmark;
-  if(!log)return '';
+  if(!log)return m.fitted && m.customRanges?'<button type="button" class="text-btn" data-act="auto-spread">Restore automatic ranges</button>':'';
   const active=s.player.Enemy;
   const score=(name,width)=>{
     const result=m.test(active,m.before,width,log.spread);
@@ -180,12 +180,13 @@ export function fightPage(s) {
   const label=before.power!==m.before.power || before.curseRatio!==m.before.curseRatio?'Before purchase':'Current';
   const upgraded=selected?'Upgraded':'Test settings';
   const predicted=m.ceiling(after);
-  const recommended=m.exactCeiling(before), projected=m.exactCeiling(after);
+  const recommended=m.recommended(before), projected=m.recommended(after);
+  const limit=m.exactCeiling(before), upgradedLimit=m.exactCeiling(after);
   // Replaying a table row starts at its displayed step. Either exact
   // recommendation can be selected independently above the replay.
   const target=Math.max(m.minStrength,Math.min(m.maxStrength,s.target??predicted.level??m.hi?.level??s.player.Enemy));
   const base=m.test(target,before), next=m.test(target,after);
-  const above=recommended.level!=null && !recommended.capped?m.test(recommended.level+1,before):null;
+  const above=limit.level!=null && !limit.capped?m.test(limit.level+1,before):null;
   const jump=(to,label)=>`<button type="button" class="text-btn" data-act="target" data-id="${to}" ${to<m.minStrength||to>m.maxStrength?'disabled':''}>${label}</button>`;
   const mob=result=>result.level==null?'—':jump(result.level,levelLabel(m,result));
   const span=m.fitted?0:m.hi.level-m.lo.level;
@@ -199,13 +200,19 @@ export function fightPage(s) {
       ${icon('arrow',23)}
       <div><small>${selected?'After upgrade':upgraded}</small><b>${mob(projected)}</b>${deltaLabel(m,projected,recommended)}</div>
     </div>
+    <p>Recommended mobs pass ${m.quantity===1?'the active test':'all '+m.quantity+' tests'} with enough HP to survive one more hit before healing.
+      ${recommended.level==null?'No tested mob leaves that buffer on the starting build.':''}</p>
+    <div class="step-comparison">
+      <strong>Win limit</strong>
+      <span>${mob(limit)} → ${mob(upgradedLimit)} ${deltaLabel(m,upgradedLimit,limit)}</span>
+    </div>
     ${m.step>1?`<div class="step-comparison">
       <strong>Upgrade table · Step ${fmt(m.step)}</strong>
       <span>${levelLabel(m,baseline)} → ${levelLabel(m,predicted)} ${deltaLabel(m,predicted,baseline)}</span>
     </div>`:''}
-    <p>${above?`The recommendation is the highest level that passes ${m.quantity===1?'the active test':'all '+m.quantity+' tests'}. At ${jump(recommended.level+1,fmt(recommended.level+1))}, ${testScore(above.wins,above.total)}.`:
-      recommended.capped?'Every test passes at the highest modeled strength.':'No level in the modeled range passes every test.'}
-      The score does not predict your in-game win rate.</p>
+    <p>The win limit requires a win in every test. ${above?`At ${jump(limit.level+1,fmt(limit.level+1))}, the starting build passed ${above.wins}/${above.total} tests.`:
+      limit.capped?'The starting build passes at the highest modeled strength.':'No modeled level passes every test on the starting build.'}
+      These checks cannot guarantee a win in game.</p>
     <form id="target-form">
       <label for="strength">Test mob strength</label>
       <div class="lookup">${jump(target-m.step,'−'+fmt(m.step))}<input id="strength" name="strength" aria-label="Target mob strength" type="number" required value="${target}" min="${m.minStrength}" max="${m.maxStrength}">${jump(target+m.step,'+'+fmt(m.step))}<button class="btn">Test</button></div>
@@ -222,6 +229,7 @@ export function fightPage(s) {
       ${m.fitted?'<p>The simulator tests the mob listed in your profile, then checks higher and lower strengths. Enemy HP, Ward and attack are fitted to the available data. Results depend on your current equipment, pets and mana settings.</p>':`<p>From ${fmt(m.lo.level)} to ${fmt(m.hi.level)} we measured ${pct(Math.exp(m.hpRate*span))} enemy HP and inferred ${pct(Math.exp(m.attackRate*span))} incoming damage per hit before enrage. We extend those rates locally. Estimates get less reliable farther from the two reports.</p>`}
       <p>Poison takes ${fmt(c.poison*.2)}% of remaining enemy HP after each hit. Raging and Reckless add ${fmt(c.raging*.3*2**c.reckless)}% of opening damage per hit.</p>
       ${m.fitted?'<p>Incoming damage accounts for Reckless and the matching elemental resistance relative to the equipment used to measure each boss. The resistance multiplier is approximate.</p>':''}
+      ${m.fitted?'<p>Base healing per hit is 0.01 × level × Health boost × √Spirit × √Stamina. Each Renewing piece adds one base heal. The Regeneration pet heals separately.</p>':''}
       <p>The build has an enrage threshold of ${c.enrage} hits${c.enrage>200?' including Relentless bonuses':''}. ${c.sagittarius?'Sagittarius limits enemy damage growth to 7% per hit after enrage.':'Enemy damage grows by 10% per hit after enrage.'} ${c.aries?'Aries is modeled as ×1.03 per volley starting on volley '+(c.enrage+1)+'. Its exact timing is uncertain.':''} ${c.libra?'Libra allows healing above max HP.':''}</p>
       <p>These are deterministic stress tests. The true distribution of damage rolls is unknown. Tested levels range from ${fmt(m.minStrength)} to ${fmt(m.maxStrength)}. Load your player again after changing builds.</p>
     </details>

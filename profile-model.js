@@ -1,8 +1,8 @@
-import {drownerLog,drownerLog260,estimateEncounter,incomingScale,simulateBattle} from './estimates.js';
+import {drownerLog,drownerLog260,estimateEncounter,incomingScale,simulateBattle} from './estimates.js?v=4';
 import {enemyHitMultiplier,evaluator,manaState,scenarioFor} from './model.js';
-import {enemyCurve,enemyRanges} from './enemy-curve.js';
+import {enemyCurve,enemyRanges} from './enemy-curve.js?v=4';
 import {autoReadings} from './auto-stats.js';
-import {projectionRange,validSpreads} from './combat.js';
+import {projectionRange,validSpreads} from './combat.js?v=4';
 
 // Search in single levels, even when upgrades use a coarser mob step.
 // A death on the same hit is a defense limit, not an extra attack.
@@ -38,7 +38,8 @@ export function profileModel(player,settings={}) {
   // The incoming margins cover fight averages at the nearest measured
   // strength. The narrower spell range is only supported for sustained
   // fights with the observed mechanics through the last checked hit transition.
-  const benchmark=player.Zone==='maelstroms_eye' && c.sagittarius && base.fight.hits>c.enrage
+  const sustained=c.sagittarius && base.fight.hits>c.enrage;
+  const benchmark=!enemy.provisional && player.Zone==='maelstroms_eye' && sustained
     ? (Math.abs(level-drownerLog.strength)<=Math.abs(level-drownerLog260.strength)?drownerLog:drownerLog260) : null;
   const calibrated=Boolean(benchmark && level>=drownerLog.strength && level<=717633 &&
     base.fight.hits>=drownerLog.hits && base.fight.hits<=drownerLog260.hits+1 &&
@@ -48,8 +49,11 @@ export function profileModel(player,settings={}) {
   // was 0.00284%. Round up to half a basis point for this local fit.
   const defaultSpread=calibrated ? .005 : 1;
   const spread=settings.spread??defaultSpread;
-  const incomingSpread=settings.incomingSpread??(benchmark && (settings.spread==null || spread===1) ? benchmark.spread : spread);
-  const customRanges=Boolean(benchmark && (spread!==defaultSpread || incomingSpread!==benchmark.spread));
+  // A single observation cannot establish variance. For similar enraged
+  // fights, borrow the wider incoming stress range without claiming a log.
+  const defaultIncoming=benchmark?.spread??(enemy.provisional && sustained?drownerLog260.spread:defaultSpread);
+  const incomingSpread=settings.incomingSpread??(settings.spread==null || spread===1 ? defaultIncoming : spread);
+  const customRanges=spread!==defaultSpread || incomingSpread!==defaultIncoming;
   const playerWard=100*base.effectiveWard/(base.effectiveWard+enemy.enemyFocus);
   const enemyWard=100*enemy.enemyWard/(enemy.enemyWard+base.effectiveFocus);
   Object.assign(readings,{playerWard,enemyWard});
@@ -108,7 +112,7 @@ export function profileModel(player,settings={}) {
     return range.ceiling(candidate);
   }
   const roundEdge=nextAttack(level,limit,encounter,range.before);
-  return {...range,fitted:true,benchmark,calibrated,defaultSpread,customRanges,roundEdge,referenceHits:base.fight.hits,base,readings,evaluate,
+  return {...range,fitted:true,benchmark,calibrated,defaultSpread,defaultIncoming,customRanges,roundEdge,referenceHits:base.fight.hits,base,readings,evaluate,
     enemyWard,playerWard,projectGear,source:enemy.source,extrapolated:enemy.extrapolated,
     projectionNote:enemy.projectionNote};
 }

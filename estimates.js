@@ -18,6 +18,13 @@ export function incomingScale(player) {
   return attackRatio(ref,player.combat.reckless??0,player.TotalBoosts[ref.id]??player.BaseBoosts?.[ref.id]??0);
 }
 
+// Each zone stores attack in the units of its reference build. Transfer
+// between those units before applying the loaded player's incomingScale.
+export function convertAttack(attack,fromZone,toZone) {
+  const to=attackReference[toZone];
+  return attack*attackRatio(attackReference[fromZone],to.reckless,to.resistance);
+}
+
 // Undo Curse, enemy mitigation, enrage (all observations have Sagittarius)
 // and player Ward. Store attacks relative to the reference build for the zone.
 function attackFromLog(zone,{strength,playerWard,hits,enrage,avgHit,reckless,resistance}) {
@@ -39,6 +46,16 @@ const worldburner=observation('blazing_core',{
   playerWard:5.431318014149218e16,hits:247,enrage:enrageLimit(0,2),avgHit:16.47e18,reckless:5,resistance:244
 });
 export const worldburnerLevel=worldburner[0];
+
+// A single Worlddrowner win. The displayed Ward (99.90%) loses too
+// much precision. Infer it from 245 poison ticks, the opening spell and
+// 7.60e62 overkill. Recover average incoming damage from the HP balance.
+const lowerDrowner=observation('maelstroms_eye',{
+  strength:465400,hp:7.77e66,curse:12,mitigation:.9990472672017593,
+  playerFocus:2508551654096.89,playerWard:100746911795741,
+  hits:245,enrage:enrageLimit(0,1),avgHit:2.777300511336703e15,reckless:0,resistance:163
+});
+export const lowerDrownerLevel=lowerDrowner[0];
 
 // The larger export contains the first 123 fights. Only 385 rows are new.
 // These are the observed fight averages, with no imputation for counter gaps.
@@ -128,6 +145,9 @@ export function calculateEnemyStats(zone, level, curse=0) {
     enemyWard=interpolate(worldshaper,level,2);
     rawAttack=interpolate(worldshaper,level,3);
     if (baseEnemyHP) enemyFocus=.616*level**1.4;
+  } else if (zone==='maelstroms_eye' && level===lowerDrownerLevel) {
+    [,baseEnemyHP,enemyWard,rawAttack]=lowerDrowner;
+    enemyFocus=.616*level**1.4;
   } else if (zone==='maelstroms_eye' && level<=717300) {
     enemyWard=interpolate(worlddrowner,level,1);
     if (enemyWard) baseEnemyHP=level<=700000 ? 3.04e90*1.000267578**(level-660000)
@@ -158,9 +178,10 @@ export function calculatePlayerStats(player, settings={}) {
   const shieldSize=positive(settings.shieldSize)??(shieldRank>0?null:0);
   // Each equipped Renewing adds another copy of the base heal. The
   // regeneration pet is accounted for separately during the enemy phase.
-  const health=b[45]||1;
-  const maxHP=positive((9+level)*b[4]*health);
-  const healing=positive(.01*level*health*Math.sqrt(b[6]*b[4])*(1+(c.renewing||0)));
+  const health=b[45]||1,spirit=b[6],stamina=b[4];
+  const maxHP=positive((9+level)*stamina*health);
+  const baseHealing=.01*level*health*Math.sqrt(spirit)*Math.sqrt(stamina);
+  const healing=positive(baseHealing*(1+(c.renewing||0)));
   const effectiveWard=positive(b[9]*(b[46]||1)*1.2**(c.ward||0));
   const effectiveFocus=positive(b[5]*(b[47]||1));
   return {element,advantage:weakness[target]===element,spellRank,maxHP,maxMana:positive(m.maxMana),
