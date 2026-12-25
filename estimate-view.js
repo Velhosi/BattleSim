@@ -1,6 +1,6 @@
 import {estimateEncounter} from './estimates.js?v=7';
 import {autoReadings} from './auto-stats.js';
-import {enemyCurve,openingOnly} from './enemy-curve.js?v=7';
+import {enemyCurve,openingOnly} from './enemy-curve.js?v=8';
 import {compact,esc,fmt} from './ui.js';
 
 const enemies={worldshapers_domain:'Worldshaper',maelstroms_eye:'Worlddrowner',blazing_core:'Worldburner'};
@@ -53,7 +53,7 @@ export function profileEncounter(s) {
   return `<section class="panel mt-4">
     <div class="between flex-wrap"><h2>Current profile · ${title} #${fmt(level)}</h2>
       <button class="text-btn" data-act="manual">Edit readings</button></div>
-    <p>${f?`<strong class="${f.win?'positive':'tight'}">${f.win?'Win':f.win===false?'Defeat':'Turn limit'} · ${f.hits} enemy hits</strong> · `:esc(a.reason)+' '}
+    <p>${f?`<strong class="${f.win?'positive':'tight'}">${f.win?'Win':f.win===false?'Defeat':'Turn limit'} · ${f.hits} enemy ${f.hits===1?'hit':'hits'}</strong> · `:esc(a.reason)+' '}
       Single fight at normal damage with the loaded stats. ${useHit?'The opening hit comes from your reports.':''}
       ${settings.incomingHit || world && settings.rawAttack?'Using your damage override for this fight only.':''}</p>
     <div class="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4">

@@ -1,11 +1,11 @@
 import {elements, items, zones} from './data.js';
 import {defaultSize, quantity, battle, manaState, conduitLogCost, cost, mobGain, compareEfficiency} from './model.js?v=6';
 import {icon, fmt, compact, md, esc, cap, groupNames, choice} from './ui.js';
-import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=7';
-import {profileModel} from './profile-model.js?v=7';
+import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=8';
+import {profileModel} from './profile-model.js?v=8';
 import {autoReadings} from './auto-stats.js';
 import {reportSettings} from './profile-settings.js';
-import {enemyRanges,openingOnly} from './enemy-curve.js?v=7';
+import {enemyRanges,openingOnly} from './enemy-curve.js?v=8';
 import {makeProjection} from './combat.js?v=6';
 
 export function playerStatus(s) {
@@ -53,7 +53,7 @@ export function farmingSummary(s) {
   const gap=target.level==null?0:limit.level-target.level;
   const limitNote=limit.capped?'Search limit reached':gap>0?'+'+fmt(gap)+' vs. target':'';
   return `<section class="panel farm-summary" aria-label="Current build mob estimates">
-    ${point('Current mob',fmt(active),active,`<span class="${result}">${testScore(wins,total)}</span> · ${fmt(normal.hits)} hits`)}
+    ${point('Current mob',fmt(active),active,`<span class="${result}">${testScore(wins,total)}</span> · ${fmt(normal.hits)} ${normal.hits===1?'hit':'hits'}`)}
     ${point('Recommended mob',target.level==null?'—':levelLabel(m,target),target.level,
       target.level==null?'No mob with a hit to spare':`<span class="positive">1 hit to spare</span> · ${target.capped?'Search limit reached':change}`)}
     ${point('Win limit',limit.level==null?'—':levelLabel(m,limit),limit.level,

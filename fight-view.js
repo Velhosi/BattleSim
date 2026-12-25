@@ -1,6 +1,7 @@
 import {icon, compact, fmt, choice, esc, pct, md} from './ui.js';
 import {mobGain} from './model.js?v=6';
 import {compatibleReports} from './profile-settings.js';
+import {enemyCurve} from './enemy-curve.js?v=8';
 
 export function testScore(wins,total) {
   return `${wins}/${total} ${total===1?'test':'tests'} passed`;
@@ -124,7 +125,7 @@ function outcome(title,result) {
     ? '<span class="positive">Can take one more hit</span>'
     : '<span class="tight">Another hit would be fatal</span>';
   return `<div><small>${title}</small><h2 class="${result.wins===result.total?'positive':'negative'}">${testScore(result.wins,result.total)}</h2>
-    <span>${f.hits} enemy hits · ${f.win?compact(f.health)+' HP left':f.health>0?'Hit limit':'Defeat'}</span>
+    <span>${f.hits} enemy ${f.hits===1?'hit':'hits'} · ${f.win?compact(f.health)+' HP left':f.health>0?'Hit limit':'Defeat'}</span>
     ${f.win?`<small>Next hit ≈ ${compact(f.nextHit)}<br>${margin(f)}</small>`:''}
     ${result.total>1?`<small class="worst">Worst case · ${worst.win?compact(worst.health)+' HP left<br>'+margin(worst):`Lost on hit ${worst.hits}`}</small>`:''}
   </div>`;
@@ -202,6 +203,7 @@ export function fightPage(s) {
   const predicted=selected?.mob??projected;
   const target=Math.max(m.minStrength,Math.min(m.maxStrength,s.target??predicted.level??m.hi?.level??s.player.Enemy));
   const base=m.test(target,before), next=m.test(target,after);
+  const note=m.fitted && target!==s.player.Enemy && enemyCurve(s.player.Zone,target)?.projectionNote;
   const above=limit.level!=null && !limit.capped?m.test(limit.level+1,before):null;
   const jump=(to,label)=>`<button type="button" class="text-btn" data-act="target" data-id="${to}" ${to<m.minStrength||to>m.maxStrength?'disabled':''}>${label}</button>`;
   const mob=result=>result.level==null?'—':jump(result.level,levelLabel(m,result));
@@ -230,7 +232,8 @@ export function fightPage(s) {
       <div class="lookup">${jump(target-m.step,'−'+fmt(m.step))}<input id="strength" name="strength" aria-label="Target mob strength" type="number" required value="${target}" min="${m.minStrength}" max="${m.maxStrength}">${jump(target+m.step,'+'+fmt(m.step))}<button class="btn">Test</button></div>
     </form>
     <div class="between shortcuts">${m.fitted?jump(s.player.Enemy,'Current '+fmt(s.player.Enemy)):jump(m.hi.level,'Recorded '+fmt(m.hi.level))}${predicted.level?jump(predicted.level,'Projected '+fmt(predicted.level)):''}</div>
-    ${m.roundEdge?`<p>At normal damage your current build takes ${m.roundEdge.hits} hits through ${jump(m.roundEdge.level,fmt(m.roundEdge.level))}.
+    ${note && note!==m.projectionNote?`<p class="tight">${esc(note)}</p>`:''}
+    ${m.roundEdge?`<p>At normal damage your current build takes ${m.roundEdge.hits} ${m.roundEdge.hits===1?'hit':'hits'} through ${jump(m.roundEdge.level,fmt(m.roundEdge.level))}.
       At ${jump(m.roundEdge.level+1,fmt(m.roundEdge.level+1))} it takes ${m.roundEdge.nextHits} hits${m.roundEdge.fatal?' and loses':''}.</p>`:''}
     <div class="outcomes">${outcome(label+' · #'+fmt(target),base)}${outcome(upgraded+' · #'+fmt(target),next)}</div>
     ${chart(base.normal,next.normal)}

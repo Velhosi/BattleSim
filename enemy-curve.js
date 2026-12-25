@@ -4,11 +4,43 @@ import {calculateEnemyStats,convertAttack,drownerAttack,drownerAttack260,drowner
 // Only used by the automatic forecast. Keep calculateEnemyStats strict so
 // independent checks can still distinguish measurements from extensions.
 const bossRange=Object.freeze([100000,800000]);
-export const enemyRanges={worldshapers_domain:bossRange,maelstroms_eye:bossRange,blazing_core:bossRange};
+export const enemyRanges={worldshapers_domain:Object.freeze([100000,2000000]),maelstroms_eye:bossRange,blazing_core:bossRange};
 const attackGrowth=1.062e30/9.9e24; // Worldshaper, 600k to 800k
 
 function logLine(level,lo,hi,a,b) {
   return a*(b/a)**((level-lo)/(hi-lo));
+}
+
+// Fit to uncursed Worldshaper tooltips. HP and Ward bend in opposite
+// directions at 299,850. A straight interpolation misses both changes.
+const wardGrowth=level=>(1+Math.max(0,level-299850)/5000)**2;
+function sweepHP(level) {
+  const x=level+150;
+  const growth=1.00027**Math.min(x,725000)*1.000265**Math.max(0,x-725000);
+  const early=1+Math.max(0,180000-x)/10000;
+  return 129643.751497*x**2*(x-2)*growth*early/((x-85000)*wardGrowth(level));
+}
+
+// Inferred from opening spells with enough mana. Preserve the independent
+// Ward calibrations for mana-limited and sustained fights. Blend the
+// correction at the edges, keeping the shape of the fitted curve.
+function sweepWard(level) {
+  return .000375*level**1.8*(level-85000)*wardGrowth(level);
+}
+function wardAnchor(level,zone='worldshapers_domain') {
+  return {level,ratio:calculateEnemyStats(zone,level).enemyWard/sweepWard(level)};
+}
+const wardAnchors=[
+  wardAnchor(180000),{level:220000,ratio:1},{level:400000,ratio:1},
+  wardAnchor(lowerDrownerLevel,'maelstroms_eye'),wardAnchor(shaperLog237.strength),
+  wardAnchor(650120),wardAnchor(705920),wardAnchor(735725),{level:800000,ratio:1}
+];
+function fittedWard(level,measured) {
+  if(level<=wardAnchors[0].level)return measured;
+  const i=wardAnchors.findIndex(a=>a.level>=level);
+  if(i<0)return sweepWard(level);
+  const a=wardAnchors[i-1],b=wardAnchors[i];
+  return sweepWard(level)*logLine(level,a.level,b.level,a.ratio,b.ratio);
 }
 
 // Keep the growth seen in the zero-resistance run between known builds.
@@ -25,16 +57,21 @@ const measured=level=>({level,rawAttack:calculateEnemyStats('worldshapers_domain
 const [start,end]=bossRange.map(level=>({level,rawAttack:worldshaperAttack(level)}));
 const [early,mid,logged,late]=[150000,180000,shaperLog237.strength,735725].map(measured);
 function worldshaper(level,curse) {
+  const baseEnemyHP=sweepHP(level);
+  const hp={baseEnemyHP,enemyHP:baseEnemyHP*.8**curse};
+  if(level>end.level)return {...hp,enemyWard:sweepWard(level),enemyFocus:.616*level**1.4,
+    rawAttack:worldshaperAttack(level),source:'Worldshaper · provisional fit',provisional:true,extrapolated:false,
+    projectionNote:'Above 800,000 the estimate uses enemy HP and opening hits from losses. Ward is inferred. Long fights here are unverified.'};
   const enemy=calculateEnemyStats('worldshapers_domain',level,curse);
   if(level<early.level)enemy.rawAttack=attackBetween(level,start,early);
   else if(level>mid.level && level<logged.level)enemy.rawAttack=attackBetween(level,mid,logged);
   else if(level>late.level)enemy.rawAttack=attackBetween(level,late,end);
-  return {...enemy,source:'Worldshaper measurements · fitted attack',extrapolated:false};
+  return {...enemy,...hp,enemyWard:fittedWard(level,enemy.enemyWard),source:'Worldshaper measurements · fitted attack',extrapolated:false};
 }
 
 // First-hit data alone cannot predict how long an enemy will live.
 export function openingOnly(zone,level) {
-  if(zone!=='worldshapers_domain' || (level>=bossRange[0] && level<=bossRange[1]))return null;
+  if(zone!=='worldshapers_domain' || level>=enemyRanges.worldshapers_domain[0])return null;
   const rawAttack=worldshaperAttack(level);
   return rawAttack ? {rawAttack,enemyFocus:.616*level**1.4} : null;
 }
@@ -96,8 +133,8 @@ function betweenSamples(level,a,b) {
 }
 
 // Outside the original fitted intervals, join at actual Worldshaper
-// samples. The 465,400 measurement also fills the 400k–600k gap for
-// Worldshaper. Keep the independent research table unchanged.
+// samples. The 465,400 measurement helps estimate incoming damage
+// between 400k and 600k. Keep the independent research table unchanged.
 function extendBoss(zone,name,fit,low,high,nextSample) {
   const shared=level=>{
     const source=level===lowerDrownerLevel?'maelstroms_eye':'worldshapers_domain';
@@ -114,7 +151,9 @@ function extendBoss(zone,name,fit,low,high,nextSample) {
     const points=level<low?below:above;
     const i=points.findIndex(point=>point.level>=level);
     const stats=i<=0?shared(level):points[i].level===level?points[i]:betweenSamples(level,points[i-1],points[i]);
-    const {baseEnemyHP,enemyWard,rawAttack}=stats;
+    const {rawAttack}=stats;
+    // Keep the Worldshaper HP fit independent of other bosses' rounded HP.
+    const {baseEnemyHP,enemyWard}=shaper?fit(level,curse):stats;
     const log=shaper && level===shaperLog237.strength?shaperLog237:null;
     const localSample=!!log || (zone==='maelstroms_eye' && level===lowerDrownerLevel);
     const nearby=level>400000 && level<600000;
@@ -130,7 +169,7 @@ function extendBoss(zone,name,fit,low,high,nextSample) {
 }
 
 const automaticCurves={
-  worldshapers_domain:extendBoss('worldshapers_domain','Worldshaper',worldshaper,600000,bossRange[1]),
+  worldshapers_domain:extendBoss('worldshapers_domain','Worldshaper',worldshaper,600000,enemyRanges.worldshapers_domain[1]),
   maelstroms_eye:extendBoss('maelstroms_eye','Worlddrowner',worlddrowner,660000,730000,735725),
   blazing_core:extendBoss('blazing_core','Worldburner',worldburner,worldburnerLevel-10000,worldburnerLevel+10000,705920)
 };
