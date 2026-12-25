@@ -1,5 +1,5 @@
 import {calculateEnemyStats,convertAttack,drownerAttack,drownerAttack260,drownerLog260,worldshaperAttack,
-  drownerHPGrowth,drownerLevel,lowerDrownerLevel,shaperLog237,worldburnerLevel} from './estimates.js?v=7';
+  drownerHPGrowth,drownerLevel,drownerWard,drownerLog808,lowerDrownerLevel,shaperLog237,worldburnerLevel} from './estimates.js?v=9';
 
 // Only used by the automatic forecast. Keep calculateEnemyStats strict so
 // independent checks can still distinguish measurements from extensions.
@@ -81,11 +81,22 @@ export function openingOnly(zone,level) {
 const waterReference=level=>convertAttack(worldshaper(level,0).rawAttack,'worldshapers_domain','maelstroms_eye');
 const water650=waterReference(650120),water705=waterReference(705920);
 const water715=drownerAttack*attackGrowth**((715900-drownerLevel)/200000);
+// The 718,808 HP tooltip agrees with the sweep after Curse. Interpolate
+// only the small Ward corrections from the two Worlddrowner builds, then
+// keep the last ratio. Attack growth is checked independently at 718,808.
+const waterWardStart=drownerWard/sweepWard(drownerLevel);
+const waterWardEnd=drownerLog808.enemyWard/sweepWard(drownerLog808.strength);
+const waterAttackScale=drownerAttack260/worldshaperAttack(drownerLog260.strength);
 function worlddrowner(level,curse) {
   const sample=x=>calculateEnemyStats('maelstroms_eye',x,curse);
   const enemy=sample(Math.min(717300,level));
-  if(level>717300) {
-    // Continue from the final HP and Ward segment.
+  if(level>drownerLevel) {
+    enemy.baseEnemyHP=sweepHP(level);
+    enemy.enemyHP=enemy.baseEnemyHP*.8**curse;
+    const end=drownerLog808.strength;
+    enemy.enemyWard=sweepWard(level)*logLine(Math.min(level,end),drownerLevel,end,waterWardStart,waterWardEnd);
+  } else if(level>717300) {
+    // Continue the original interpolation through the first log.
     enemy.baseEnemyHP*=drownerHPGrowth**(level-717300);
     enemy.enemyHP=enemy.baseEnemyHP*.8**curse;
     enemy.enemyWard=logLine(level,700000,717300,sample(700000).enemyWard,enemy.enemyWard);
@@ -99,7 +110,7 @@ function worlddrowner(level,curse) {
   enemy.rawAttack=level<705920 ? logLine(level,650120,705920,water650,water705)
     : level<715900 ? logLine(level,705920,715900,water705,water715)
     : level<drownerLevel ? drownerAttack*attackGrowth**((level-drownerLevel)/200000)
-    : level>end ? drownerAttack260*attackGrowth**((level-end)/200000)
+    : level>end ? waterAttackScale*worldshaperAttack(level)
     : logLine(level,drownerLevel,end,drownerAttack,drownerAttack260);
   if(level<715900)return {...enemy,provisional:true,extrapolated:true,
     source:'Worlddrowner · shared attack estimate',

@@ -103,6 +103,14 @@ export const drownerLog754=Object.freeze({
   minHit:104.4115205610039e18,maxHit:111.09188647890374e18,spread:3.8,
   minHP:2.32e21,meanHP:3.1189960106382943e21,spellDrift:.001174
 });
+// Separate build, 1,096 captured wins. Keep the incoming stress range
+// from the earlier runs. Infer Ward from the final spell average and
+// nearest saved build. Only the first two runs set attack magnitudes.
+export const drownerLog808=Object.freeze({
+  strength:718808,hits:259,fights:1096,skipped:32,avgHit:114.76629411995573e18,
+  minHit:110.84907343464854e18,maxHit:117.90637697248018e18,spread:3.8,
+  minHP:753.15e18,meanHP:1.5609386131386846e21,spellDrift:.000788,enemyWard:5.922967e16
+});
 export const drownerAttack260=attackFromLog('maelstroms_eye',{
   ...drownerLog260,playerWard:1.6081731225328586e17,enrage:enrageLimit(0,1),reckless:5,resistance:249
 });
@@ -112,7 +120,7 @@ const drownerSample=observation('maelstroms_eye',{
   playerFocus:9.238511473988238e15,playerWard:1.5600269221230294e17,
   hits:drownerLog.hits,enrage:enrageLimit(0,1),avgHit:drownerLog.avgHit,reckless:5,resistance:249
 });
-export const [drownerLevel,,,drownerAttack]=drownerSample;
+export const [drownerLevel,,drownerWard,drownerAttack]=drownerSample;
 const drownerHPAt700k=3.04e90*1.000267578**40000;
 export const drownerHPGrowth=(drownerSample[1]/drownerHPAt700k)**(1/(drownerLevel-700000));
 

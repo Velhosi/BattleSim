@@ -1,10 +1,10 @@
-import {drownerLog,drownerLog260,drownerLog754,estimateEncounter,incomingScale,simulateBattle} from './estimates.js?v=7';
+import {drownerLog,drownerLog260,drownerLog754,drownerLog808,estimateEncounter,incomingScale,simulateBattle} from './estimates.js?v=9';
 import {enemyHitMultiplier,evaluator,manaState,scenarioFor} from './model.js?v=6';
-import {enemyCurve,enemyRanges} from './enemy-curve.js?v=8';
+import {enemyCurve,enemyRanges} from './enemy-curve.js?v=9';
 import {autoReadings} from './auto-stats.js';
 import {projectionRange,validSpreads} from './combat.js?v=6';
 
-const drownerLogs=[drownerLog,drownerLog260,drownerLog754];
+const drownerLogs=[drownerLog,drownerLog260,drownerLog754,drownerLog808];
 
 // Search in single levels, even when upgrades use a coarser mob step.
 // A death on the same hit is a defense limit, not an extra attack.
@@ -43,25 +43,27 @@ export function profileModel(player,settings={}) {
   const sustained=c.sagittarius && base.fight.hits>c.enrage;
   const benchmark=!enemy.provisional && player.Zone==='maelstroms_eye' && sustained
     ? drownerLogs.reduce((a,b)=>Math.abs(level-a.strength)<=Math.abs(level-b.strength)?a:b) : null;
-  // Beyond the last run only extend through the same 259-hit interval
-  // and its first extra hit. Recompute it after investments, so moving
-  // to the projected edge doesn't switch damage ranges on reload.
+  // Treat the two later observations as separate intervals. Check the
+  // loaded build at the nearer reference, including when the player has
+  // moved down to retain one hit in reserve.
   function inLoggedInterval() {
-    if(level<=drownerLog754.strength)return true;
+    if(level<=drownerLog754.strength)return base.fight.hits>=drownerLog.hits;
     const matches=n=>{
       const f=estimateEncounter(player,automatic,n,enemyCurve(player.Zone,n,c.curse)).fight;
-      return f?.win && f.hits===drownerLog754.hits;
+      return f?.win && f.hits===benchmark.hits;
     };
-    return matches(drownerLog754.strength) && matches(level-1);
+    if(level===benchmark.strength)return base.fight.win && base.fight.hits===benchmark.hits;
+    if(!matches(benchmark.strength))return false;
+    if(level<benchmark.strength)return base.fight.win && base.fight.hits>=benchmark.hits-1;
+    return matches(level-1);
   }
   const calibrated=Boolean(benchmark && level>=drownerLog.strength &&
-    base.fight.hits>=drownerLog.hits && base.fight.hits<=drownerLog260.hits+1 &&
+    base.fight.hits<=drownerLog260.hits+1 &&
     base.overflow>0 && base.advantage && c.staff===base.element &&
     c.enrage===201 && c.aries && c.raging===2 && c.reckless===5 && c.curse===13 && c.poison===13 &&
     inLoggedInterval());
-  // The two earlier builds had at most 0.00284% error. The new run
-  // differs by up to 0.005% from the later snapshot. Allow extra room
-  // for changes in stats between recording and loading a profile.
+  // Allow for drift between a recorded run and the profile snapshot.
+  // Retain the earlier, narrower allowance only near the original logs.
   const defaultSpread=!calibrated ? 1 : level<=717633 ? .005 : .01;
   const spread=settings.spread??defaultSpread;
   // A single observation cannot establish variance. For similar enraged
