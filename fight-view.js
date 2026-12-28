@@ -2,7 +2,7 @@ import {icon, compact, fmt, choice, esc, pct, md} from './ui.js';
 import {mobGain} from './model.js?v=6';
 import {compatibleReports} from './profile-settings.js';
 import {enemyCurve} from './enemy-curve.js?v=9';
-import {hasSpareHit} from './combat.js?v=7';
+import {attackGap,hasSpareHit} from './combat.js?v=8';
 import {immunityHits} from './estimates.js?v=12';
 
 export function testScore(wins,total) {
@@ -75,7 +75,7 @@ function logComparison(s) {
     ${m.calibrated?`<h3>Current build at ${fmt(active)}</h3>
       <p>Spell damage shifted by ${log.spellDrift.toFixed(6)}% in the log. Both checks use ±${fmt(log.spread)}% enemy damage.</p>
       <dl class="my-2">${score('Spells',m.defaultSpread)}${score('Spells',1)}</dl>
-      <p>The hit count and spare hit check use the weakest spells and strongest enemy attacks. Individual hits can vary more.</p>`:
+      <p>These comparisons show the toughest test. The recommendation checks the spare hit at normal damage.</p>`:
       '<p>The measured spell range only applies to similar builds and strengths. The wider default allows for model error.</p>'}
     <div class="grid justify-items-start gap-2">
       ${m.customRanges?'<button type="button" class="text-btn" data-act="auto-spread">Restore automatic ranges</button>':''}
@@ -255,7 +255,8 @@ export function fightPage(s) {
       ${icon('arrow',23)}
       <div><small>${selected?.petKey?'After pet swap':selected?'After upgrade':upgraded}</small><b>${mob(projected)}</b>${deltaLabel(m,projected,recommended)}</div>
     </div>
-    <p>Recommended mobs pass ${m.quantity===1?'the active test':'all '+m.quantity+' tests'} and survive one more hit before healing.
+    <p>Recommended mobs pass ${m.quantity===1?'the active test':'all '+m.quantity+' tests'} and survive one more hit before healing at normal damage.
+      Each target stays at least ${attackGap} levels below the next enemy hit for its own attack count. Harder tests can finish without a spare hit.
       ${c.immunity||c.resurrect||after.combat?.immunity||after.combat?.resurrect?'Unused blocks and revives count toward that hit.':''}
       ${recommended.level==null?'No tested mob leaves that buffer on the starting build.':''}</p>
     <div class="step-comparison">

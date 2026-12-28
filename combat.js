@@ -4,6 +4,8 @@ import {affordableIncrement, allocate, ariesFactor, compareGain, cost, enemyHitM
 // fractions of the upper fight's health so late-game HP never becomes a counter.
 const maxHits = 1000;
 export const settingsDefaults = {step:25, spread:1};
+// Farming margin in individual strengths, independent of the navigation step.
+export const attackGap=25;
 export const combatKeys = ['curse','poison','raging','reckless','enrage','aries','libra','sagittarius'];
 
 export function capture(player, settings, fights) {
@@ -238,8 +240,45 @@ export function projectionRange({minLevel,maxLevel,minStrength=minLevel,maxStren
     if(bound.level==null || clearsAll(bound.level))return bound;
     return highest(minStrength,maxStrength,1,clearsAll);
   }
-  return {quantity,step,spread,incomingSpread,maxLevel,minLevel,minStrength,maxStrength,exactCeiling,
-    recommended:b=>exactCeiling(b,true),
+  function recommended(b) {
+    const normal=n=>encounter(n,b,0,0,'summary');
+    const reserve=n=>{
+      const f=normal(n);
+      return f.win && hasSpareHit(f);
+    };
+    const qualifies=n=>{
+      if(!reserve(n))return false;
+      for(const out of outgoing)for(const inc of incoming) {
+        if((out || inc) && !encounter(n,b,out,inc))return false;
+      }
+      return true;
+    };
+    // Bound the search cheaply for each upgrade. Verify every scenario
+    // before returning, including after moving to a lower hit count.
+    let target=highest(minStrength,maxStrength,1,n=>reserve(n) &&
+      (quantity===1 || encounter(n,b,outgoing[0],incoming.at(-1))));
+    while(target.level!=null) {
+      const n=target.level;
+      if(!qualifies(n)) {
+        target={...highest(minStrength,n-1,1,qualifies),capped:false};
+        continue;
+      }
+      // The distance to the next attack resets each time the hit count
+      // increases. Search only the next 24 strengths of this build, not
+      // the API mob's interval, which can be several attacks behind it.
+      const hits=normal(n).hits;
+      let lo=n,hi=Math.min(n+attackGap-1,maxStrength);
+      if(hi===lo || normal(hi).hits<=hits)break;
+      while(hi-lo>1) {
+        const mid=Math.floor((lo+hi)/2);
+        if(normal(mid).hits>hits)hi=mid; else lo=mid;
+      }
+      const level=hi-attackGap;
+      target={level:level<minStrength?null:level,capped:false};
+    }
+    return target;
+  }
+  return {quantity,step,spread,incomingSpread,maxLevel,minLevel,minStrength,maxStrength,exactCeiling,recommended,
     baseline:ceiling(before),before,
     purchaseBefore,purchaseBaseline:ceiling(purchaseBefore),build,ceiling,
     bufferedCeiling:(b,hitLimit)=>ceiling(b,true,hitLimit),test,encounter,project:f=>ceiling(build(f))};

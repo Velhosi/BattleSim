@@ -3,7 +3,7 @@ import {drownerLog,drownerLog260,drownerLog754,drownerLog808,drownerValidationLo
 import {enemyHitMultiplier,evaluator,manaState,scenarioFor} from './model.js?v=6';
 import {enemyCurve,enemyRanges} from './enemy-curve.js?v=9';
 import {autoReadings} from './auto-stats.js';
-import {projectionRange,validSpreads} from './combat.js?v=7';
+import {projectionRange,validSpreads} from './combat.js?v=8';
 
 const drownerLogs=[drownerLog,drownerLog260,drownerLog754,drownerLog808,...drownerValidationLogs];
 

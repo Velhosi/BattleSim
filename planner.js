@@ -1,13 +1,13 @@
 import {elements, items, zones} from './data.js';
 import {defaultSize, quantity, battle, manaState, conduitLogCost, cost, mobGain, compareEfficiency} from './model.js?v=6';
 import {icon, fmt, compact, md, esc, cap, groupNames, choice} from './ui.js';
-import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=12';
-import {profileModel} from './profile-model.js?v=12';
+import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=13';
+import {profileModel} from './profile-model.js?v=13';
 import {immunityHits} from './estimates.js?v=12';
 import {autoReadings} from './auto-stats.js';
 import {reportSettings} from './profile-settings.js';
 import {enemyRanges,openingOnly} from './enemy-curve.js?v=9';
-import {hasSpareHit,makeProjection} from './combat.js?v=7';
+import {attackGap,hasSpareHit,makeProjection} from './combat.js?v=8';
 
 export function playerStatus(s) {
   const p=s.player;
@@ -55,12 +55,12 @@ export function farmingSummary(s) {
   const limitNote=limit.capped?'Search limit reached':gap>0?'+'+fmt(gap)+' vs. target':'';
   const edge=m.roundEdge;
   const transition=edge?m.test(edge.level+1,m.before):null;
-  const timing=edge?point('Next enemy hit · normal spells',fmt(edge.level+1),edge.level+1,
+  const timing=edge?point('Next enemy hit · current mob',fmt(edge.level+1),edge.level+1,
     `${fmt(edge.hits)} → ${fmt(edge.nextHits)} hits · <span class="${transition.wins<transition.total?'tight':''}">${transition.wins}/${transition.total} passed</span>`):'';
   return `<section class="panel farm-summary${edge?' with-timing':''}" aria-label="Current build mob estimates">
     ${point('Current mob',fmt(active),active,`<span class="${result}">${testScore(wins,total)}</span> · ${fmt(normal.hits)} ${normal.hits===1?'hit':'hits'}`)}
     ${point('Recommended mob',target.level==null?'—':levelLabel(m,target),target.level,
-      target.level==null?'No mob with a hit to spare':`<span class="positive">1 hit to spare</span> · ${target.capped?'Search limit reached':change}`)}
+      target.level==null?'No mob meets the margin':`<span class="positive">1 hit to spare · normal</span> · ${target.capped?'Search limit reached':change}`)}
     ${point('Win limit',limit.level==null?'—':levelLabel(m,limit),limit.level,
       limit.level==null?'No mob passed every test':score+(limitNote?' · '+limitNote:''))}
     ${timing}
@@ -82,6 +82,7 @@ const purchaseLabel=r=>'+'+fmt(r.count)+(r.count===1?' rank':' ranks');
 const costLabel=r=>r.spend==null?'No price':md(r.spend);
 const gainLabel=r=>r.gain==null?'—':`<span class="${r.gain>0?'positive':r.gain<0?'negative':'flat'}">${r.gain>0?'+':''}${fmt(r.gain)}</span>`;
 const baselineName=m=>m.purchaseBefore.power===m.before.power && m.purchaseBefore.curseRatio===m.before.curseRatio?'Recommended mob':'Recommended mob · test settings';
+const targetRule=`Each target must win every test, leave a hit to spare at normal damage and stay at least ${attackGap} levels below the next enemy hit.`;
 
 function amountField(row) {
   if(!row.count)return '<small>Max rank</small>';
@@ -133,7 +134,7 @@ export function rankedTable(s) {
     <div class="filters" aria-label="Upgrade category">${Object.entries(groupNames).map(([k,v])=>`<button data-act="filter" data-id="${k}" aria-pressed="${k===s.filter}">${v}</button>`).join('')}</div>
     </div>
     <div class="flex items-center justify-between gap-2 px-4 py-3 text-xs sm:px-5">
-      ${m?`<button class="mob-baseline" data-act="simulate">${baselineName(m)} <b>${levelLabel(m,m.purchaseBaseline)}</b><span class="hidden sm:inline"> · ${m.purchaseBaseline.level==null?'Below range':'1 hit to spare'}</span>${icon('right',14)}</button>`:
+      ${m?`<button class="mob-baseline" data-act="simulate">${baselineName(m)} <b>${levelLabel(m,m.purchaseBaseline)}</b><span class="hidden sm:inline"> · ${m.purchaseBaseline.level==null?'Below range':'1 hit to spare at normal damage'}</span>${icon('right',14)}</button>`:
         `<button class="text-btn" data-act="simulate">Check simulation ${icon('right',14)}</button>`}
       <button class="text-btn shrink-0" data-act="amounts">${icon('sliders',14)}Set amounts</button>
     </div>
@@ -256,7 +257,7 @@ export function stepDetails(s,index,shards=false) {
       <button class="text-btn mt-1" data-act="simulate-savings" data-id="${index}"${replayFlag}>Simulate lower cost ${icon('arrow',15)}</button>
     </div>`:''}
     <dl>${lines.map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
-    <p>${index?'The replay includes earlier steps. ':''}Each recommendation leaves one hit to spare in every test.</p>
+    <p>${index?'The replay includes earlier steps. ':''}${targetRule}</p>
     <button class="btn primary wide" data-act="simulate-step" data-id="${index}"${replayFlag}>Simulate ${index?'through step '+(index+1):'this upgrade'} ${icon('arrow',15)}</button>`;
 }
 
@@ -310,7 +311,7 @@ export function petCard(s) {
     ${p.active?'<span class="text-zinc-400">Keep</span>':'<b class="positive">Equip</b>'}</li>`);
   const others=alternatives.filter(t=>t!==best).slice(0,3);
   const combat=best.build.combat??s.player.combat;
-  const protection=check.worst.nextProtection;
+  const protection=check.normal.nextProtection;
   const compare=t=>{
     const gain=mobGain(baseline,t.mob);
     const label=gain==null?'':gain===0?'No change':(gain>0?'+':'')+fmt(gain)+' levels';
@@ -322,12 +323,12 @@ export function petCard(s) {
   return `<div class="between flex-wrap">${heading}<small>${tested} ${tested===1?'team':'teams'}</small></div>
     <div class="result-number">${levelLabel(m,best.mob,m.minStrength)}
       ${change?deltaLabel(m,best.mob,baseline):'<small class="positive">Keep current team</small>'}</div>
-    <div class="text-xs text-zinc-400">Recommended mob · 1 hit to spare</div>
+    <div class="text-xs text-zinc-400">Recommended mob · 1 hit to spare at normal damage</div>
     ${best.removed.length?`<p>Unequip <b class="text-zinc-200">${names(best.removed)}</b></p>`:''}
     <ul class="mt-3 text-[13px]" aria-label="Recommended combat pets">${rows.join('')}</ul>
     ${best.mob.capped?'<small>Reached the highest modeled strength.</small>':''}
     ${combat.immunity?`<small>Immunity can block ${fmt(immunityHits(combat))} hits after Reckless.</small>`:''}
-    ${protection?`<small class="tight">The spare hit depends on ${protection} in the toughest test.</small>`:''}
+    ${protection?`<small class="tight">The spare hit depends on ${protection} at normal damage.</small>`:''}
     ${change?`<button class="btn wide" data-act="pet-team" data-id="${best.petKey}">Simulate pet swap ${icon('arrow')}</button>`:''}
     ${others.length?`<details><summary>Compare other teams</summary>
       <p>Gains are relative to your equipped pets. Gear and Mana Conduit stay fixed.</p>
@@ -387,7 +388,7 @@ export function detail(s,r) {
       <div><span>Rank</span><span>Total cost</span><span>Mob level</span></div>
       ${steps.map(n=>`<div><span>${fmt(r.level+n)}</span>${md(cost(r,n))}<b>${levelLabel(m,m.project(s.evaluate({[r.id]:n})))}</b></div>`).join('')}
     </div>`:''}
-    ${m?`<p>Each estimate requires a win with one hit to spare in every test. ${target.level===m.purchaseBaseline.level && !target.capped && target.level!=null?'This purchase does not raise the recommended mob. Try a larger amount.':''}</p>`:'<p>Mob gain needs a supported enemy curve or optional battle reports.</p>'}
+    ${m?`<p>${targetRule} ${target.level===m.purchaseBaseline.level && !target.capped && target.level!=null?'This purchase does not raise the recommended mob. Try a larger amount.':''}</p>`:'<p>Mob gain needs a supported enemy curve or optional battle reports.</p>'}
     ${[21,22,23,41,44,49].includes(r.id)?`<p>${result.sustain==null?'Check mana sustain before investing. Set measured mana or Overflow in More settings.':result.sustain<0?'Estimated mana use exceeds regeneration.':'Estimated mana regeneration covers casting with this upgrade.'}</p>`:''}
     <button data-act="solo" data-id="${r.id}" class="btn primary wide">Simulate this upgrade ${icon('arrow')}</button>`;
 }
