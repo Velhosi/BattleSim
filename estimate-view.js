@@ -1,4 +1,4 @@
-import {estimateEncounter} from './estimates.js?v=9';
+import {estimateEncounter} from './estimates.js?v=10';
 import {autoReadings} from './auto-stats.js';
 import {enemyCurve,openingOnly} from './enemy-curve.js?v=9';
 import {compact,esc,fmt} from './ui.js';

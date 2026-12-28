@@ -1,4 +1,4 @@
-import {marketSnapshot,readPlayer} from './data.js';
+import {marketSnapshot,readPlayer} from './data.js?v=2';
 
 // GitHub Pages shares the public, read-only relay used by the Farmsheet.
 // These are the only two requests. Personal settings stay in the browser.

@@ -179,6 +179,10 @@ export function makeProjection(cal, settings, player, conduitChange=1) {
 
 export const validSpreads=(...widths)=>widths.every(w=>Number.isFinite(w) && w>=0 && w<=25);
 
+// Profile replays can have a block or a full-health revive left. Optional
+// report replays have no such information and use the raw HP comparison.
+export const hasSpareHit=f=>Number.isFinite(f.nextHit) && (f.health>f.nextHit || !!f.nextProtection);
+
 // The historical spread setting covers outgoing spells. Older report
 // settings remain symmetric until a separate incoming margin is supplied.
 export function projectionRange({minLevel,maxLevel,minStrength=minLevel,maxStrength=maxLevel,
@@ -208,7 +212,7 @@ export function projectionRange({minLevel,maxLevel,minStrength=minLevel,maxStren
     // Keep the upgrade comparison grid fast by testing the hardest corner.
     return highest(minLevel,maxLevel,step,level=>{
       const result=encounter(level,b,outgoing[0],incoming.at(-1),requireSpareHit?'summary':false);
-      return requireSpareHit ? result.win && result.health>result.nextHit && result.hits<=hitLimit : result;
+      return requireSpareHit ? result.win && hasSpareHit(result) && result.hits<=hitLimit : result;
     });
   }
   // Check every scenario at single-level precision. Each fight may end
@@ -218,7 +222,7 @@ export function projectionRange({minLevel,maxLevel,minStrength=minLevel,maxStren
     const survives=(level,out,inc)=>{
       if(!requireSpareHit)return encounter(level,b,out,inc);
       const f=encounter(level,b,out,inc,'summary');
-      return f.win && Number.isFinite(f.nextHit) && f.health>f.nextHit;
+      return f.win && hasSpareHit(f);
     };
     const clearsAll=level=>{
       for(const out of outgoing)for(const inc of incoming) {

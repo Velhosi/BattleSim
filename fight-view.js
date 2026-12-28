@@ -2,6 +2,8 @@ import {icon, compact, fmt, choice, esc, pct, md} from './ui.js';
 import {mobGain} from './model.js?v=6';
 import {compatibleReports} from './profile-settings.js';
 import {enemyCurve} from './enemy-curve.js?v=9';
+import {hasSpareHit} from './combat.js?v=7';
+import {immunityHits} from './estimates.js?v=10';
 
 export function testScore(wins,total) {
   return `${wins}/${total} ${total===1?'test':'tests'} passed`;
@@ -61,7 +63,7 @@ function logComparison(s) {
   const score=(name,width)=>{
     const result=m.test(active,m.before,width,log.spread);
     const worst=result.worst;
-    const detail=worst.win ? worst.hits+' hits · '+(worst.health>worst.nextHit?'1 spare':'no spare') : 'lost on hit '+worst.hits;
+    const detail=worst.win ? worst.hits+' hits · '+(hasSpareHit(worst)?'1 spare':'no spare') : 'lost on hit '+worst.hits;
     return `<div><dt>${name} ±${width}%</dt><dd>${result.wins}/${result.total} · ${detail}</dd></div>`;
   };
   return `<details class="battle-log" ${m.calibrated?'open':''}>
@@ -121,11 +123,12 @@ function controls(s) {
 
 function outcome(title,result) {
   const f=result.normal, worst=result.worst;
-  const margin=fight=>fight.health>fight.nextHit
+  const margin=fight=>fight.nextProtection ? `<span class="tight">${fight.nextProtection} covers the next hit</span>` : hasSpareHit(fight)
     ? '<span class="positive">Can take one more hit</span>'
     : '<span class="tight">Another hit would be fatal</span>';
   return `<div><small>${title}</small><h2 class="${result.wins===result.total?'positive':'negative'}">${testScore(result.wins,result.total)}</h2>
     <span>${f.hits} enemy ${f.hits===1?'hit':'hits'} · ${f.win?compact(f.health)+' HP left':f.health>0?'Hit limit':'Defeat'}</span>
+    ${f.blocked||f.revives?`<small>${[f.blocked?fmt(f.blocked)+' blocked':'',f.revives?fmt(f.revives)+(f.revives===1?' revive':' revives'):''].filter(Boolean).join(' · ')}</small>`:''}
     ${f.win?`<small>Next hit ≈ ${compact(f.nextHit)}<br>${margin(f)}</small>`:''}
     ${result.total>1?`<small class="worst">Worst case · ${worst.win?compact(worst.health)+' HP left<br>'+margin(worst):`Lost on hit ${worst.hits}`}</small>`:''}
   </div>`;
@@ -161,7 +164,7 @@ function comparison(s) {
     if(save)return 'save-'+i;
     return i?'step-'+i:'top';
   };
-  const key=step?stepKey(index,shards,lowerCost):s.solo?.id??'top';
+  const key=step?stepKey(index,shards,lowerCost):s.solo?.petKey??s.solo?.id??'top';
   const title=r=>r.name+' +'+fmt(r.count);
   // The first recommendation is the default option. Later entries replay
   // all preceding steps, including repeated purchases of the same upgrade.
@@ -173,9 +176,21 @@ function comparison(s) {
   const primary=mdSteps.length?`<optgroup label="Recommended upgrades">${sequence(mdSteps,false)}</optgroup>`:
     choice('top',rows.length?'Top purchase · '+title(rows[0]):'Current build',key);
   const shardGroup=shardSteps.length?`<optgroup label="Shard upgrades">${sequence(shardSteps,true)}</optgroup>`:'';
+  const pets=s.petPlan?.alternatives??[];
+  const petOptions=pets.map(t=>choice(t.petKey,t.team.map(p=>p.name).join(' · ')+' — '+fmt(t.mob.level),key));
   const options=primary+shardGroup+(mdSteps.length||shardSteps.length?
-    `<optgroup label="Individual upgrades">${singles}</optgroup>`:singles);
+    `<optgroup label="Individual upgrades">${singles}</optgroup>`:singles)+
+    (pets.length?`<optgroup label="Combat pet teams">${petOptions.join('')}</optgroup>`:'');
   let summary='';
+  if(selected?.petKey) {
+    const names=list=>list.map(p=>esc(p.name)+' Lv. '+fmt(p.level)).join(', ');
+    const c=selected.build.combat;
+    summary=`<p><strong>Current pets</strong> · ${names(s.petPlan.active)||'None'}<br>
+      <strong>Test team</strong> · ${names(selected.team)}<br>
+      Current gear and Conduit. No upgrades applied.
+      ${c.immunity?`Immunity blocks up to ${immunityHits(c)} hits after the Reckless penalty.`:''}
+      ${c.resurrect?`Resurrect can restore full health ${c.resurrect} times. This estimate excludes shield restoration.`:''}</p>`;
+  }
   if(step) {
     const names=new Map(steps.slice(0,index+1).map(r=>[r.id,r.name]));
     const totals=[...names].filter(([id])=>step.counts[id]).map(([id,name])=>esc(name)+' +'+fmt(step.counts[id])).join(' · ');
@@ -192,10 +207,10 @@ function comparison(s) {
 export function fightPage(s) {
   const m=s.model, c=m.fitted?s.player.combat:s.calibration;
   const {selected,options,summary}=comparison(s);
-  const before=selected?m.purchaseBefore:m.before;
-  const after=selected?m.build(selected.result??s.evaluate(selected.counts??{[selected.id]:selected.count})):m.purchaseBefore;
+  const before=selected && !selected.petKey?m.purchaseBefore:m.before;
+  const after=selected?.petKey?selected.build:selected?m.build(selected.result??s.evaluate(selected.counts??{[selected.id]:selected.count})):m.purchaseBefore;
   const label=before.power!==m.before.power || before.curseRatio!==m.before.curseRatio?'Before purchase':'Current';
-  const upgraded=selected?'Upgraded':'Test settings';
+  const upgraded=selected?.petKey?'Pet swap':selected?'Upgraded':'Test settings';
   const recommended=m.recommended(before), projected=m.recommended(after);
   const limit=m.exactCeiling(before), upgradedLimit=m.exactCeiling(after);
   // Purchase replays start at the exact target shown in the plan. The
@@ -211,14 +226,15 @@ export function fightPage(s) {
   return `<div class="layout battle-layout"><section class="panel sim">
     <div class="between"><h2>Battle simulator</h2><button class="text-btn" data-act="back">Investments</button></div>
     <label for="build">Compare current build with</label>
-    <select id="build" ${selected?'':'disabled'}>${options}</select>
+    <select id="build" ${selected||s.petPlan?.alternatives?.length?'':'disabled'}>${options}</select>
     ${summary}
     <div class="ceiling">
       <div><small>${label==='Current'?'Recommended mob':'Recommended mob · before purchase'}</small><b>${mob(recommended)}</b></div>
       ${icon('arrow',23)}
-      <div><small>${selected?'After upgrade':upgraded}</small><b>${mob(projected)}</b>${deltaLabel(m,projected,recommended)}</div>
+      <div><small>${selected?.petKey?'After pet swap':selected?'After upgrade':upgraded}</small><b>${mob(projected)}</b>${deltaLabel(m,projected,recommended)}</div>
     </div>
-    <p>Recommended mobs pass ${m.quantity===1?'the active test':'all '+m.quantity+' tests'} with enough HP to survive one more hit before healing.
+    <p>Recommended mobs pass ${m.quantity===1?'the active test':'all '+m.quantity+' tests'} and survive one more hit before healing.
+      ${c.immunity||c.resurrect||after.combat?.immunity||after.combat?.resurrect?'Unused blocks and revives count toward that hit.':''}
       ${recommended.level==null?'No tested mob leaves that buffer on the starting build.':''}</p>
     <div class="step-comparison">
       <strong>Win limit</strong>
@@ -242,7 +258,8 @@ export function fightPage(s) {
     </details>
     <details><summary>How these estimates work</summary>
       ${m.fitted?'<p>The simulator tests the mob listed in your profile, then checks higher and lower strengths. Enemy HP, Ward and attack are fitted to the available data. Results depend on your current equipment, pets and mana settings.</p>':`<p>From ${fmt(m.lo.level)} to ${fmt(m.hi.level)} we measured ${pct(Math.exp(m.hpRate*span))} enemy HP and inferred ${pct(Math.exp(m.attackRate*span))} incoming damage per hit before enrage. We extend those rates locally. Estimates get less reliable farther from the two reports.</p>`}
-      <p>Poison takes ${fmt(c.poison*.2)}% of remaining enemy HP after each hit. Raging and Reckless add ${fmt(c.raging*.3*2**c.reckless)}% of opening damage per hit.</p>
+      <p>Poison takes ${fmt(c.poison*.2)}%${selected?.petKey?' → '+fmt(after.combat.poison*.2)+'%':''} of remaining enemy HP after each hit. Raging and Reckless add ${fmt(c.raging*.3*2**c.reckless)}% of opening damage per hit.</p>
+      ${c.immunity||c.resurrect||after.combat?.immunity||after.combat?.resurrect?'<p>The model applies Immunity first, starting with a lethal hit. Poison continues during blocks. Each Reckless piece removes two Immunity levels. Resurrect restores base HP once per level. The exact order of these effects is estimated.</p>':''}
       ${m.fitted?'<p>Incoming damage accounts for Reckless and the matching elemental resistance relative to the equipment used to measure each boss. The resistance multiplier is approximate.</p>':''}
       ${m.fitted?'<p>Base healing per hit is 0.01 × level × Health boost × √Spirit × √Stamina. Each Renewing piece adds one base heal. The Regeneration pet heals separately.</p>':''}
       <p>The build has an enrage threshold of ${c.enrage} hits${c.enrage>200?' including Relentless bonuses':''}. ${c.sagittarius?'Sagittarius limits enemy damage growth to 7% per hit after enrage.':'Enemy damage grows by 10% per hit after enrage.'} ${c.aries?'Aries is modeled as ×1.03 per volley starting on volley '+(c.enrage+1)+'. Its exact timing is uncertain.':''} ${c.libra?'Libra allows healing above max HP.':''}</p>

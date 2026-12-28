@@ -1,8 +1,8 @@
-import {drownerLog,drownerLog260,drownerLog754,drownerLog808,estimateEncounter,incomingScale,simulateBattle} from './estimates.js?v=9';
+import {drownerLog,drownerLog260,drownerLog754,drownerLog808,estimateEncounter,incomingScale,simulateBattle,hitProtection} from './estimates.js?v=10';
 import {enemyHitMultiplier,evaluator,manaState,scenarioFor} from './model.js?v=6';
 import {enemyCurve,enemyRanges} from './enemy-curve.js?v=9';
 import {autoReadings} from './auto-stats.js';
-import {projectionRange,validSpreads} from './combat.js?v=6';
+import {projectionRange,validSpreads} from './combat.js?v=7';
 
 const drownerLogs=[drownerLog,drownerLog260,drownerLog754,drownerLog808];
 
@@ -99,6 +99,16 @@ export function profileModel(player,settings={}) {
       healing:base.healing*f.heal,heal:base.healing*f.heal/hp,durability:(maxHP+shieldSize)/hp,
       mitigation:f.mitigation};
   }
+  // Swap only pets. Keep the same gear, Conduit and stress ranges, even
+  // when the new team takes a different number of hits at the reference.
+  function petBuild(team) {
+    const ratio=(key,multiplier=1.2)=>multiplier**((team[key]||0)-(c[key]||0));
+    const rate=ratio('haste');
+    const candidate=build({...current,rawDamage:ratio('damagePet')*rate,
+      focus:ratio('focusPet'),wardRatio:ratio('ward'),resistance:ratio('resistancePet',.85),
+      manaDemand:rate,sustain:mana.observed-Math.log2(rate)},false);
+    return {...candidate,combat:team,curseRatio:ratio('curse',.8),spellsPerRound:base.spellsPerRound*rate};
+  }
   // Cache only per-strength enemy data, never a player's upgraded state.
   const enemies=new Map([[level,enemy]]);
   const received=incomingScale(player);
@@ -110,10 +120,12 @@ export function profileModel(player,settings={}) {
     const opening=e.rawAttack*received*e.enemyFocus/(b.ward+e.enemyFocus)*b.resistance*(1+incoming);
     const roundDamage=spell*base.spellsPerRound*b.power*b.focus/(b.focus+e.enemyWard)*(1+outgoing);
     const enemyHP=e.enemyHP*b.curseRatio;
-    const fight=simulateBattle({...b,enemyHP,incoming:opening,roundDamage,spellsPerRound:base.spellsPerRound},c,trace===true);
+    const combat=b.combat??c;
+    const fight=simulateBattle({...b,enemyHP,incoming:opening,roundDamage,spellsPerRound:b.spellsPerRound??base.spellsPerRound},combat,trace===true);
     if(!trace)return Boolean(fight.win);
-    const nextHit=opening*enemyHitMultiplier(c,fight.hits+1);
-    return {...fight,enemyHP,nextHit,health:fight.hp,shieldAndHp:b.maxHP+b.shieldSize};
+    const nextHit=opening*enemyHitMultiplier(combat,fight.hits+1);
+    const nextProtection=fight.win?hitProtection(combat,fight,nextHit):null;
+    return {...fight,enemyHP,nextHit,nextProtection,health:fight.hp,shieldAndHp:b.maxHP+b.shieldSize};
   }
   const range=projectionRange({minLevel,maxLevel,minStrength:floor,maxStrength:limit,step,spread,incomingSpread,encounter,
     before:build(current,false),purchaseBefore:build(evaluate({})),build});
@@ -130,6 +142,6 @@ export function profileModel(player,settings={}) {
   }
   const roundEdge=nextAttack(level,limit,encounter,range.before);
   return {...range,fitted:true,benchmark,calibrated,defaultSpread,defaultIncoming,customRanges,roundEdge,referenceHits:base.fight.hits,base,readings,evaluate,
-    enemyWard,playerWard,projectGear,source:enemy.source,extrapolated:enemy.extrapolated,
+    enemyWard,playerWard,projectGear,petBuild,source:enemy.source,extrapolated:enemy.extrapolated,
     projectionNote:enemy.projectionNote};
 }

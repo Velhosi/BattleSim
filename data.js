@@ -25,6 +25,43 @@ export const sample = {
 
 const shardIds = Array.from({length:11},(_,i)=>40+i);
 
+// The API indexes combat species by IDs 1–10. Leave custom names out of the cache.
+export const combatPets = [
+  ['Resurrect','resurrect'], ['Resistance','resistancePet'],
+  ['Immunity','immunity'], ['Damage','damagePet'], ['Curse','curse'],
+  ['Poison','poison'], ['Focus','focusPet'], ['Ward','ward'],
+  ['Haste','haste'], ['Regeneration','regen']
+].map(([name,key],i)=>({id:i+1,name,key}));
+const optionalLevels=['renewing',...combatPets.map(p=>p.key).filter(k=>k!=='curse' && k!=='poison')];
+const validLevel=n=>Number.isInteger(n) && n>=0 && n<=500;
+
+function petRoster(json,combat) {
+  // Missing pet data in old profiles cannot tell us which inactive pets
+  // the player owns. Only include explicitly reported, leveled pets.
+  let source=json.pets;
+  if (json.Pets) {
+    if (Array.isArray(json.Pets)) return;
+    source=combatPets.flatMap(({id})=>{
+      const p=json.Pets[id];
+      if (!p || !validLevel(p.Level) || !p.Level || typeof p.Active!=='boolean') return [];
+      return [{id,level:p.Level,active:p.Active}];
+    });
+  }
+  if (!Array.isArray(source) || !source.length || source.length>combatPets.length) return;
+  const pets=[];
+  for (const {id,key} of combatPets) {
+    const pet=source.find(p=>p?.id===id);
+    if ((pet?.active?pet.level:0)!==(combat[key]??0)) return;
+    if (!pet) continue;
+    const {level,active}=pet;
+    if (!validLevel(level) || !level || typeof active!=='boolean') return;
+    pets.push({id,level,active});
+  }
+  // Drop ambiguous rosters (duplicate IDs, unknown species or too many
+  // active pets) without disabling the rest of the planner.
+  if (pets.length===source.length && pets.filter(p=>p.active).length<=3) return pets;
+}
+
 function battleEquipment(equipment) {
   const equipped=[];
   for (const [key,item] of Object.entries(equipment)) {
@@ -51,20 +88,24 @@ export function enrageLimit(pieces,nodes) {
 function combatData(json, equipment, invalid) {
   let source=json.combat;
   if (json.Pets || json.Constellation || json.Equipment || json.StarsUnlocked!=null) {
-    const active = id => json.Pets?.[id]?.Active===true ? json.Pets[id].Level : 0;
     // Prefix IDs take precedence. Older saved profiles only supplied names.
     const count=(id,name)=>equipment.filter(({item})=>item.Prefix!=null
       ? item.Prefix===id : String(item.Name).startsWith(name+' ')).length;
     const chart=json.Constellation||{};
     const relentlessPieces=count(4,'Relentless'), relentlessNodes=chart[15]??0;
     source={
-      curse:active(5),poison:active(6),raging:count(3,'Raging'),reckless:count(1,'Reckless'),
+      curse:0,poison:0,raging:count(3,'Raging'),reckless:count(1,'Reckless'),
       relentlessPieces,relentlessNodes,enrage:enrageLimit(relentlessPieces,relentlessNodes),
       aries:!!chart[34],libra:!!chart[40],sagittarius:!!chart[42]
     };
-    // An absent field in a partial or older export is not a measured zero.
-    for (const [key,id] of [['ward',8],['haste',9],['regen',10]]) {
-      if (json.Pets?.[id]) source[key]=active(id);
+    // Older profiles explicitly recorded zero for inactive Ward, Haste
+    // and Regeneration. Preserve this distinction from a missing species.
+    for (const {id,key} of combatPets) {
+      const pet=json.Pets?.[id];
+      if (pet?.Active===true) {
+        if (!validLevel(pet.Level)) invalid();
+        source[key]=pet.Level;
+      } else if (pet && id>=8) source[key]=0;
     }
     if (equipment.some(({item})=>item.Prefix!=null)) source.renewing=count(5,'Renewing');
     if (json.StarsUnlocked!=null) source.stars=json.StarsUnlocked;
@@ -76,7 +117,6 @@ function combatData(json, equipment, invalid) {
   }
   if (!source) return;
   const {curse,poison,raging,reckless,enrage,aries,libra,sagittarius}=source;
-  const validLevel=n=>Number.isInteger(n) && n>=0 && n<=500;
   if (![curse,poison,raging,reckless,enrage].every(validLevel)) invalid();
   const combat={curse,poison,raging,reckless,enrage,aries:!!aries,libra:!!libra,sagittarius:!!sagittarius};
   // Older saved profiles have only the total. Don't guess how it was split.
@@ -86,7 +126,7 @@ function combatData(json, equipment, invalid) {
        enrage!==enrageLimit(relentlessPieces,relentlessNodes)) invalid();
     Object.assign(combat,{relentlessPieces,relentlessNodes});
   }
-  for (const key of ['ward','haste','regen','renewing']) {
+  for (const key of optionalLevels) {
     if (source[key]==null) continue;
     if (!validLevel(source[key])) invalid();
     combat[key]=source[key];
@@ -194,7 +234,11 @@ export function readPlayer(json) {
   if(Number.isSafeInteger(json.ID) && json.ID>0)clean.ID=json.ID;
   const equipment=battleEquipment(json.Equipment||{});
   const combat=combatData(json,equipment,invalid);
-  if (combat) clean.combat=combat;
+  if (combat) {
+    clean.combat=combat;
+    const pets=petRoster(json,combat);
+    if (pets) clean.pets=pets;
+  }
   // TotalBoosts already includes equipment. Keep these values in API units.
   for (const id of [1,2,3,4,5,6,7,8,9,10,11,12,21,22,23,24,...shardIds,51,80,81,82,83,84,85,108,110,152]) {
     const base = BaseBoosts[id] ?? 0, total = TotalBoosts[id];

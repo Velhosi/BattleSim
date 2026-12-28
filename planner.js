@@ -1,12 +1,13 @@
 import {elements, items, zones} from './data.js';
 import {defaultSize, quantity, battle, manaState, conduitLogCost, cost, mobGain, compareEfficiency} from './model.js?v=6';
 import {icon, fmt, compact, md, esc, cap, groupNames, choice} from './ui.js';
-import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=9';
-import {profileModel} from './profile-model.js?v=9';
+import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=10';
+import {profileModel} from './profile-model.js?v=10';
+import {immunityHits} from './estimates.js?v=10';
 import {autoReadings} from './auto-stats.js';
 import {reportSettings} from './profile-settings.js';
 import {enemyRanges,openingOnly} from './enemy-curve.js?v=9';
-import {makeProjection} from './combat.js?v=6';
+import {hasSpareHit,makeProjection} from './combat.js?v=7';
 
 export function playerStatus(s) {
   const p=s.player;
@@ -33,9 +34,9 @@ function unavailable(s) {
 
 export function marginWarning(fight) {
   if(!fight || fight.wins!==fight.total)return '';
-  const normal=fight.normal.health<=fight.normal.nextHit;
+  const normal=!hasSpareHit(fight.normal);
   const f=normal?fight.normal:fight.worst;
-  if(!f.win || !(f.health<=f.nextHit))return '';
+  if(!f.win || hasSpareHit(f))return '';
   return `Tight win at the current mob. ${normal?'At normal damage':'In the toughest test'}, ${compact(f.health)} HP remains and another hit would deal about ${compact(f.nextHit)}.`;
 }
 
@@ -290,6 +291,44 @@ export function pinnacleCard(s) {
       ${swaps.join('')}
       <p>Best result found for your rolls and current build. Other stats and prefixes stay fixed. Reroll costs are excluded.</p>
     </details>`;
+}
+
+export function petCard(s) {
+  const plan=s.petPlan, m=s.model;
+  const heading='<h2>Recommended pet swaps</h2>';
+  if(!plan || plan.reason)return heading+`<p class="mb-0">${esc(plan?.reason||'Reload the player to compare combat pets.')}</p>`;
+  const {best,baseline,alternatives,tested,check}=plan;
+  const change=best.added.length>0;
+  const names=team=>team.map(p=>esc(p.name)).join(', ');
+  const rows=best.team.map(p=>`<li class="between border-t border-zinc-800 py-2">
+    <span><b>${esc(p.name)}</b> <span class="text-zinc-400">Lv. ${fmt(p.level)}</span></span>
+    ${p.active?'<span class="text-zinc-400">Keep</span>':'<b class="positive">Equip</b>'}</li>`);
+  const others=alternatives.filter(t=>t!==best).slice(0,3);
+  const combat=best.build.combat??s.player.combat;
+  const protection=check.worst.nextProtection;
+  const compare=t=>{
+    const gain=mobGain(baseline,t.mob);
+    const label=gain==null?'':gain===0?'No change':(gain>0?'+':'')+fmt(gain)+' levels';
+    return `<button class="between w-full border-t border-zinc-800 py-2 text-left" data-act="pet-team" data-id="${t.petKey}">
+      <span>${names(t.team)}<small class="${gain>0?'positive':''}">${label}</small></span>
+      <span class="flex shrink-0 items-center gap-1">${levelLabel(m,t.mob,m.minStrength)} ${icon('right',14)}</span>
+    </button>`;
+  };
+  return `<div class="between flex-wrap">${heading}<small>${tested} ${tested===1?'team':'teams'}</small></div>
+    <div class="result-number">${levelLabel(m,best.mob,m.minStrength)}
+      ${change?deltaLabel(m,best.mob,baseline):'<small class="positive">Keep current team</small>'}</div>
+    <div class="text-xs text-zinc-400">Recommended mob · 1 hit to spare</div>
+    ${best.removed.length?`<p>Unequip <b class="text-zinc-200">${names(best.removed)}</b></p>`:''}
+    <ul class="mt-3 text-[13px]" aria-label="Recommended combat pets">${rows.join('')}</ul>
+    ${best.mob.capped?'<small>Reached the highest modeled strength.</small>':''}
+    ${combat.immunity?`<small>Immunity can block ${fmt(immunityHits(combat))} hits after Reckless.</small>`:''}
+    ${protection?`<small class="tight">The spare hit depends on ${protection} in the toughest test.</small>`:''}
+    ${change?`<button class="btn wide" data-act="pet-team" data-id="${best.petKey}">Simulate pet swap ${icon('arrow')}</button>`:''}
+    ${others.length?`<details><summary>Compare other teams</summary>
+      <p>Gains are relative to your equipped pets. Gear and Mana Conduit stay fixed.</p>
+      ${others.map(compare).join('')}
+      <small class="mt-2">Select a team to replay it. The simulator lists every team with a projected mob.</small>
+    </details>`:''}`;
 }
 
 function spellRanks(s,r) {

@@ -15,7 +15,8 @@ function attackRatio(reference,reckless,resistance) {
 export function incomingScale(player) {
   const ref=attackReference[player.Zone];
   if(!ref || !player.combat)return 1;
-  return attackRatio(ref,player.combat.reckless??0,player.TotalBoosts[ref.id]??player.BaseBoosts?.[ref.id]??0);
+  return attackRatio(ref,player.combat.reckless??0,player.TotalBoosts[ref.id]??player.BaseBoosts?.[ref.id]??0)
+    *.85**(player.combat.resistancePet||0);
 }
 
 // Each zone stores attack in the units of its reference build. Transfer
@@ -223,7 +224,7 @@ export function calculatePlayerStats(player, settings={}) {
   const baseHealing=.01*level*health*Math.sqrt(spirit)*Math.sqrt(stamina);
   const healing=positive(baseHealing*(1+(c.renewing||0)));
   const effectiveWard=positive(b[9]*(b[46]||1)*1.2**(c.ward||0));
-  const effectiveFocus=positive(b[5]*(b[47]||1));
+  const effectiveFocus=positive(b[5]*(b[47]||1)*1.2**(c.focusPet||0));
   return {element,advantage:weakness[target]===element,spellRank,maxHP,maxMana:positive(m.maxMana),
     shieldSize,healing,effectiveWard,effectiveFocus,attacksPerRound,spellsPerRound,
     critsPerRound:spellsPerRound*Math.max(0,(b[42]??1)-1),secondsPerRound,logUsage,
@@ -242,11 +243,23 @@ export function calculateSpellDamage(player, stats) {
   const crit=expectedCritMultiplier(b[42]??1,b[43]??1);
   const raw=b[8]*(b[3]/10)*(1+(b[10+i]||0)/10000)*1.1**spellRank*(b[40]||1)*
     crit*(b[49]||1)*(1+(b[80+i]||0)/100)*1.03**stars*2**(c.reckless||0)*
-    (1+overflow)*(match?1.1:1)*(advantage?1.25:1);
+    (1+overflow)*(match?1.1:1)*(advantage?1.25:1)*1.2**(c.damagePet||0);
   return positive(raw*(effectiveFocus/(effectiveFocus+enemyWard)));
 }
 
 const manaFactor=(mana,cost)=>cost>0 ? Math.max(.5,Math.min(1,mana/cost)) : 1;
+
+export function immunityHits(c) {
+  return 5*Math.max(0,(c.immunity||0)-2*(c.reckless||0));
+}
+
+// Use the same decision for a real enemy turn and for the spare-hit check.
+// Immunity starts on the first lethal hit. Its window then runs continuously.
+export function hitProtection(c,f,damage) {
+  if(c.immunity && (f.blocked || damage>=f.hp) && (f.blocked||0)<immunityHits(c))return 'Immunity';
+  if(damage>=f.hp && (f.revives||0)<c.resurrect)return 'Resurrect';
+  return null;
+}
 
 // One aggregate player volley, then (only if still alive) the opponent.
 // The starvation floor, regen ordering and exact Aries onset are provisional.
@@ -265,7 +278,12 @@ export function simulateCombatRound(s, c, f) {
   f.enemy=Math.max(0,f.enemy-direct);
   if (!f.enemy) { f.win=true; return; }
   f.hits++;
-  const hit=s.incoming*enemyHitMultiplier(c,f.hits);
+  let hit=s.incoming*enemyHitMultiplier(c,f.hits);
+  const protection=(c.immunity || c.resurrect) && hitProtection(c,f,hit);
+  if(protection==='Immunity') {
+    f.blocked=(f.blocked||0)+1;
+    hit=0;
+  }
   f.damageTaken+=hit;
   f.hp-=hit;
   const poison=f.enemy*.002*(c.poison||0);
@@ -274,8 +292,15 @@ export function simulateCombatRound(s, c, f) {
   const regen=.01*(c.regen||0)*Math.max(0,1-f.hits/200);
   const potential=s.healing+regen*s.maxHP;
   const heal=c.libra ? potential : Math.min(potential,s.maxHP+s.shieldSize-f.hp);
-  f.healed+=heal;
   f.mana=Math.min(s.maxMana,f.mana+regen*s.maxMana);
+  // Model full health without refilling Mana Shield or stacking another
+  // heal on this turn. A blocked attack still advances Poison and enrage.
+  if(protection==='Resurrect') {
+    f.revives=(f.revives||0)+1;
+    f.hp=s.maxHP;
+    return;
+  }
+  f.healed+=heal;
   // Logs can include poison and regeneration on a fatal hit. Do not
   // resurrect the player when those effects are recorded.
   if (f.hp<=0) { f.hp=0; f.win=false; }
@@ -284,7 +309,7 @@ export function simulateCombatRound(s, c, f) {
 
 export function simulateBattle(s, c, trace=false) {
   const f={win:null,hp:s.maxHP+s.shieldSize,enemy:s.enemyHP,mana:s.maxMana,
-    rounds:0,hits:0,poison:0,healed:0,damageTaken:0,direct:0,spells:0,manaSpent:0,manaLacking:0};
+    rounds:0,hits:0,poison:0,healed:0,damageTaken:0,direct:0,spells:0,manaSpent:0,manaLacking:0,blocked:0,revives:0};
   if(trace) f.history=[{health:100,enemy:100}];
   while (f.win===null && f.rounds<1000) {
     simulateCombatRound(s,c,f);

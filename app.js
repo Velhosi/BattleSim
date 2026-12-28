@@ -1,17 +1,18 @@
-import {lookup,playerPath} from './lookup.js';
-import {items, sample, samplePrices, marketSnapshot, readPlayer, parseAmount} from './data.js';
+import {lookup,playerPath} from './lookup.js?v=2';
+import {items, sample, samplePrices, marketSnapshot, readPlayer, parseAmount} from './data.js?v=2';
 import {scenarioFor, upgrades, rankOptions, evaluator, maxSize, manaState} from './model.js?v=6';
-import {capture, combatKeys, makeProjection} from './combat.js?v=6';
+import {capture, combatKeys, makeProjection} from './combat.js?v=7';
 import {parseBattleLog} from './log-parser.js';
-import {fightPage, reportDialog} from './fight-view.js?v=9';
-import {profileModel} from './profile-model.js?v=9';
+import {fightPage, reportDialog} from './fight-view.js?v=10';
+import {profileModel} from './profile-model.js?v=10';
 import {compatibleReports,loadProfileSettings,reportSettings} from './profile-settings.js';
-import {profileEncounter} from './estimate-view.js?v=9';
+import {profileEncounter} from './estimate-view.js?v=10';
 import {openingOnly} from './enemy-curve.js?v=9';
 import {forInvestments, nextUpgrades, nextShardUpgrades} from './forecast.js?v=6';
 import {optimizePinnacle} from './pinnacle.js';
+import {optimizePets} from './pets.js';
 import {icon, esc, fmt} from './ui.js';
-import * as view from './planner.js?v=9';
+import * as view from './planner.js?v=10';
 
 const $ = sel=>document.querySelector(sel);
 const dialog=$('dialog');
@@ -65,6 +66,7 @@ function sequenceStep(index,lowerCost=false,shards=false) {
   const step=lowerCost?run?.alternative:run;
   return step ? {...step,stepIndex:index,lowerCost,shards} : null;
 }
+const petSelection=key=>s.petPlan?.alternatives?.find(t=>t.petKey===key)??null;
 function compute() {
   s.currentPrices={...s.prices,...s.overrides};
   const cal=s.useReports?s.calibration:null;
@@ -99,6 +101,7 @@ function compute() {
   const key=JSON.stringify([s.player,cal,combat,Boolean(s.model)]);
   if(s.pinnacleKey!==key){
     s.pinnacle=optimizePinnacle(s.player,s.settings,s.model);
+    s.petPlan=optimizePets(s.player,s.model);
     s.pinnacleKey=key;
   }
   const sequenceKey=JSON.stringify([key,sizes,s.currentPrices]);
@@ -108,7 +111,8 @@ function compute() {
     s.sequenceKey=sequenceKey;
   }
   if (s.solo) {
-    s.solo=s.solo.stepIndex!=null ? sequenceStep(s.solo.stepIndex,s.solo.lowerCost,s.solo.shards) :
+    s.solo=s.solo.petKey ? petSelection(s.solo.petKey) :
+      s.solo.stepIndex!=null ? sequenceStep(s.solo.stepIndex,s.solo.lowerCost,s.solo.shards) :
       s.rows.find(r=>r.id===s.solo.id && r.count)??null;
   }
 }
@@ -148,7 +152,9 @@ function render() {
     </section>`;
   } else if(s.tab==='investments') {
     $('#view').innerHTML=`${view.farmingSummary(s)}<div class="layout"><section class="panel ranking">${view.rankedTable(s)}</section>
-      <aside><section class="panel recommendation">${view.recommendation(s)}</section><section class="panel pinnacle">${view.pinnacleCard(s)}</section></aside></div>`;
+      <aside><section class="panel recommendation">${view.recommendation(s)}</section>
+      <section class="panel pinnacle">${view.pinnacleCard(s)}</section>
+      <section class="panel pets">${view.petCard(s)}</section></aside></div>`;
   } else if(s.tab==='simulator') {
     showSimulator();
   } else $('#view').innerHTML=marketPage();
@@ -378,7 +384,8 @@ document.addEventListener('blur',({target:t,relatedTarget:next})=>{
 document.addEventListener('change',({target:t})=>{
   if(t.id==='build'){
     const step=/^(shard-save|shard|step|save)-(\d+)$/.exec(t.value);
-    s.solo=step ? sequenceStep(Number(step[2]),step[1].endsWith('save'),step[1].startsWith('shard')) :
+    s.solo=t.value.startsWith('pets-') ? petSelection(t.value) :
+      step ? sequenceStep(Number(step[2]),step[1].endsWith('save'),step[1].startsWith('shard')) :
       t.value==='top' ? null : s.rows.find(r=>r.id===Number(t.value))??null;
     s.target=s.solo?.mob?.level??null;
     showSimulator();
@@ -474,6 +481,11 @@ document.addEventListener('click',event=>{
     }
     case 'saved-reports':s.useReports=true;s.target=null;render();break;
     case 'replay':s.solo=null;s.target=Number(id);go('simulator');break;
+    case 'pet-team':{
+      const team=petSelection(id);
+      if(team){s.solo=team;s.target=team.mob.level;go('simulator');}
+      break;
+    }
     case 'shard-step':
     case 'upgrade-step':{
       const index=Number(id),shards=act==='shard-step';
