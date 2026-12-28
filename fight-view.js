@@ -3,7 +3,7 @@ import {mobGain} from './model.js?v=6';
 import {compatibleReports} from './profile-settings.js';
 import {enemyCurve} from './enemy-curve.js?v=9';
 import {hasSpareHit} from './combat.js?v=7';
-import {immunityHits} from './estimates.js?v=11';
+import {immunityHits} from './estimates.js?v=12';
 
 export function testScore(wins,total) {
   return `${wins}/${total} ${total===1?'test':'tests'} passed`;
@@ -204,6 +204,28 @@ function comparison(s) {
   return {selected,options,summary};
 }
 
+function attackSummary(m,active,jump) {
+  if(!m.timing)return '';
+  const {edge,weak,strong,spellGain,spellDrop,overkill}=m.timing;
+  const {level,hits,nextHits}=edge;
+  const mob=n=>jump(n,fmt(n));
+  const count=n=>fmt(n)+(n===1?' hit':' hits');
+  const percent=x=>(x*100).toLocaleString('en-US',{maximumSignificantDigits:4})+'%';
+  const end=m.test(level,m.before), next=m.test(level+1,m.before);
+  const score=result=>`${result.wins}/${result.total} ${result.total===1?'test':'tests'} passed`;
+  const sameCount=end.wins===end.total && end.worst.hits<=hits;
+  const timing=weak===strong?'All tested spell strengths give the same cutoff.':
+    `With the weakest spells, the last mob within ${count(hits)} is ${weak==null?'below the modeled range':mob(weak)}. With the strongest spells it is ${strong===m.maxStrength?'at least ':''}${mob(strong)}. These two limits only check spell damage.`;
+  return `<div class="step-comparison"><strong>Current build · normal spells</strong>
+    <span>${count(hits)} through ${mob(level)} → ${count(nextHits)} at ${mob(level+1)}</span></div>
+    <p>At ${fmt(level)}, ${score(end)}${sameCount?' within '+count(hits):''}. At ${fmt(level+1)}, ${score(next)}${edge.fatal?' and the normal replay loses':''}.</p>
+    <details><summary>What changes the attack count?</summary>
+      <p>At the profile mob ${mob(active)}, the finishing spell volley deals ${compact(overkill)} excess damage. A drop of more than ${percent(spellDrop)} in spell damage would let the enemy attack again.</p>
+      <p>To finish ${mob(level+1)} within ${count(hits)}, the current build needs about ${percent(spellGain)} more spell damage. This includes Poison and the change in enemy Ward.</p>
+      <p>${timing} The spell range tests uncertainty in the estimate. Incoming damage affects survival and the spare hit.</p>
+    </details>`;
+}
+
 export function fightPage(s) {
   const m=s.model, c=m.fitted?s.player.combat:s.calibration;
   const {selected,options,summary}=comparison(s);
@@ -249,8 +271,7 @@ export function fightPage(s) {
     </form>
     <div class="between shortcuts">${m.fitted?jump(s.player.Enemy,'Current '+fmt(s.player.Enemy)):jump(m.hi.level,'Recorded '+fmt(m.hi.level))}${predicted.level?jump(predicted.level,'Projected '+fmt(predicted.level)):''}</div>
     ${note && note!==m.projectionNote?`<p class="tight">${esc(note)}</p>`:''}
-    ${m.roundEdge?`<p>At normal damage your current build takes ${m.roundEdge.hits} ${m.roundEdge.hits===1?'hit':'hits'} through ${jump(m.roundEdge.level,fmt(m.roundEdge.level))}.
-      At ${jump(m.roundEdge.level+1,fmt(m.roundEdge.level+1))} it takes ${m.roundEdge.nextHits} hits${m.roundEdge.fatal?' and loses':''}.</p>`:''}
+    ${attackSummary(m,s.player.Enemy,jump)}
     <div class="outcomes">${outcome(label+' · #'+fmt(target),base)}${outcome(upgraded+' · #'+fmt(target),next)}</div>
     ${chart(base.normal,next.normal)}
     <details><summary>Damage and healing at #${fmt(target)}</summary>

@@ -291,8 +291,15 @@ export function simulateCombatRound(s, c, f) {
   f.manaSpent+=spent;
   f.manaLacking+=s.costPerRound-spent;
   f.mana=Math.min(s.maxMana,f.mana-spent+s.manaRestored);
-  f.enemy=Math.max(0,f.enemy-direct);
-  if (!f.enemy) { f.win=true; return; }
+  if (direct>=f.enemy) {
+    // Keep the actual finishing margin. Summing poison and spell totals
+    // before subtracting starting HP loses precision in long fights.
+    f.overkill=direct-f.enemy;
+    f.enemy=0;
+    f.win=true;
+    return;
+  }
+  f.enemy-=direct;
   f.hits++;
   let hit=s.incoming*enemyHitMultiplier(c,f.hits);
   const protection=(c.immunity || c.resurrect) && hitProtection(c,f,hit);

@@ -1,5 +1,5 @@
 import {drownerLog,drownerLog260,drownerLog754,drownerLog808,drownerValidationLogs,
-  estimateEncounter,incomingScale,simulateBattle,hitProtection} from './estimates.js?v=11';
+  estimateEncounter,incomingScale,simulateBattle,hitProtection} from './estimates.js?v=12';
 import {enemyHitMultiplier,evaluator,manaState,scenarioFor} from './model.js?v=6';
 import {enemyCurve,enemyRanges} from './enemy-curve.js?v=9';
 import {autoReadings} from './auto-stats.js';
@@ -7,22 +7,47 @@ import {projectionRange,validSpreads} from './combat.js?v=7';
 
 const drownerLogs=[drownerLog,drownerLog260,drownerLog754,drownerLog808,...drownerValidationLogs];
 
-// Search in single levels, even when upgrades use a coarser mob step.
-// A death on the same hit is a defense limit, not an extra attack.
-function nextAttack(level,maxLevel,encounter,build) {
-  const replay=n=>encounter(n,build,0,0,'summary');
+// After h poison ticks, enemy HP is H*q^h minus the spell volleys
+// weighted by the remaining poison ticks. The winning volley leaves
+// that weighted spell total equal to H*q^h + overkill. At fixed h,
+// mana, Raging and Aries follow the same sequence at every strength.
+// Only enemy HP and Ward change the spell power needed to finish.
+function attackTiming(level,range,enemyAt,poison) {
+  const {before,encounter,minStrength,maxStrength,spread}=range;
+  const replay=n=>encounter(n,before,0,0,'summary');
   const current=replay(level);
   if(!current.win)return null;
-  let lo=level,hi=maxLevel+1;
-  while(hi-lo>1) {
-    const mid=Math.floor((lo+hi)/2), f=replay(mid);
-    if(f.win && f.hits<=current.hits)lo=mid;
-    else hi=mid;
+  const {hits,overkill}=current;
+  const residual=current.enemyHP*(1-.002*poison)**hits;
+  const weighted=residual+overkill;
+  if(!(residual>0 && Number.isFinite(weighted)))return null;
+  const ref=enemyAt(level);
+  function required(n) {
+    const e=enemyAt(n);
+    return (e.enemyHP/ref.enemyHP)*((before.focus+e.enemyWard)/(before.focus+ref.enemyWard));
   }
-  if(hi>maxLevel)return null;
-  const next=replay(hi);
-  if(next.hits<=current.hits)return null;
-  return {level:lo,hits:current.hits,nextHits:next.hits,fatal:next.win===false};
+  // Look both below and above the selected mob. Weak spells can move
+  // the transition down even if every normal replay wins.
+  function through(scale) {
+    let lo=minStrength-1,hi=maxStrength+1;
+    while(hi-lo>1) {
+      const mid=Math.floor((lo+hi)/2);
+      if(required(mid)*residual<=weighted*scale)lo=mid;
+      else hi=mid;
+    }
+    return lo<minStrength?null:lo;
+  }
+  const last=through(1);
+  if(last==null || last<level || last===maxStrength)return null;
+  // Verify both sides with real incoming attacks. A loss on the same
+  // hit is a defense limit and cannot confirm an extra attack.
+  const end=replay(last),next=replay(last+1);
+  if(!end.win || end.hits!==hits || next.hits<=hits)return null;
+  const weak=spread?through(1-spread/100):last;
+  const strong=spread?through(1+spread/100):last;
+  return {edge:{level:last,hits,nextHits:next.hits,fatal:next.win===false},
+    weak,strong,overkill,spellDrop:overkill/weighted,
+    spellGain:required(last+1)*residual/weighted-1};
 }
 
 // Fresh player totals, zone and selected mob determine the entire replay.
@@ -115,10 +140,14 @@ export function profileModel(player,settings={}) {
   // Cache only per-strength enemy data, never a player's upgraded state.
   const enemies=new Map([[level,enemy]]);
   const received=incomingScale(player);
-  function encounter(level,b,outgoing=0,incoming=0,trace=false) {
+  function enemyAt(level) {
     if(!enemies.has(level))enemies.set(level,enemyCurve(player.Zone,level,c.curse));
     const e=enemies.get(level);
     if(!e)throw Error('Strength outside the supported range.');
+    return e;
+  }
+  function encounter(level,b,outgoing=0,incoming=0,trace=false) {
+    const e=enemyAt(level);
     // Apply equipped modifiers once. b.resistance only covers new ranks.
     const opening=e.rawAttack*received*e.enemyFocus/(b.ward+e.enemyFocus)*b.resistance*(1+incoming);
     const roundDamage=spell*base.spellsPerRound*b.power*b.focus/(b.focus+e.enemyWard)*(1+outgoing);
@@ -143,8 +172,9 @@ export function profileModel(player,settings={}) {
     if(atLeast!=null && (atLeast>maxLevel || !encounter(atLeast,candidate,-spread/100,incomingSpread/100)))return {level:null};
     return range.ceiling(candidate);
   }
-  const roundEdge=nextAttack(level,limit,encounter,range.before);
-  return {...range,fitted:true,benchmark,calibrated,defaultSpread,defaultIncoming,customRanges,roundEdge,referenceHits:base.fight.hits,base,readings,evaluate,
+  const timing=attackTiming(level,range,enemyAt,c.poison||0);
+  const roundEdge=timing?.edge??null;
+  return {...range,fitted:true,benchmark,calibrated,defaultSpread,defaultIncoming,customRanges,timing,roundEdge,referenceHits:base.fight.hits,base,readings,evaluate,
     enemyWard,playerWard,projectGear,petBuild,source:enemy.source,extrapolated:enemy.extrapolated,
     projectionNote:enemy.projectionNote};
 }

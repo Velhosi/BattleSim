@@ -1,9 +1,9 @@
 import {elements, items, zones} from './data.js';
 import {defaultSize, quantity, battle, manaState, conduitLogCost, cost, mobGain, compareEfficiency} from './model.js?v=6';
 import {icon, fmt, compact, md, esc, cap, groupNames, choice} from './ui.js';
-import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=11';
-import {profileModel} from './profile-model.js?v=11';
-import {immunityHits} from './estimates.js?v=11';
+import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=12';
+import {profileModel} from './profile-model.js?v=12';
+import {immunityHits} from './estimates.js?v=12';
 import {autoReadings} from './auto-stats.js';
 import {reportSettings} from './profile-settings.js';
 import {enemyRanges,openingOnly} from './enemy-curve.js?v=9';
@@ -53,12 +53,17 @@ export function farmingSummary(s) {
   const score=testScore(m.quantity,m.quantity);
   const gap=target.level==null?0:limit.level-target.level;
   const limitNote=limit.capped?'Search limit reached':gap>0?'+'+fmt(gap)+' vs. target':'';
-  return `<section class="panel farm-summary" aria-label="Current build mob estimates">
+  const edge=m.roundEdge;
+  const transition=edge?m.test(edge.level+1,m.before):null;
+  const timing=edge?point('Next enemy hit · normal spells',fmt(edge.level+1),edge.level+1,
+    `${fmt(edge.hits)} → ${fmt(edge.nextHits)} hits · <span class="${transition.wins<transition.total?'tight':''}">${transition.wins}/${transition.total} passed</span>`):'';
+  return `<section class="panel farm-summary${edge?' with-timing':''}" aria-label="Current build mob estimates">
     ${point('Current mob',fmt(active),active,`<span class="${result}">${testScore(wins,total)}</span> · ${fmt(normal.hits)} ${normal.hits===1?'hit':'hits'}`)}
     ${point('Recommended mob',target.level==null?'—':levelLabel(m,target),target.level,
       target.level==null?'No mob with a hit to spare':`<span class="positive">1 hit to spare</span> · ${target.capped?'Search limit reached':change}`)}
     ${point('Win limit',limit.level==null?'—':levelLabel(m,limit),limit.level,
       limit.level==null?'No mob passed every test':score+(limitNote?' · '+limitNote:''))}
+    ${timing}
   </section>`;
 }
 
