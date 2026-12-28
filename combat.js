@@ -196,10 +196,14 @@ export function projectionRange({minLevel,maxLevel,minStrength=minLevel,maxStren
   // active build, ceilings or upgrade order.
   function test(level,b,spellMargin=spread,enemyMargin=incomingSpread) {
     const spells=checks(spellMargin), hits=checks(enemyMargin);
-    let wins=0;
-    for(const out of spells) for(const inc of hits) wins+=Number(encounter(level,b,out,inc));
-    return {wins,total:spells.length*hits.length,normal:encounter(level,b,0,0,true),
-      worst:encounter(level,b,spells[0],hits.at(-1),true)};
+    const normal=encounter(level,b,0,0,true);
+    const worst=spells.length*hits.length===1?normal:encounter(level,b,spells[0],hits.at(-1),true);
+    const cases=[];
+    for(const out of spells) for(const inc of hits) {
+      const f=!out && !inc?normal:out===spells[0] && inc===hits.at(-1)?worst:encounter(level,b,out,inc,'summary');
+      cases.push({out,inc,win:f.win,hits:f.hits});
+    }
+    return {wins:cases.filter(c=>c.win).length,total:cases.length,normal,worst,cases};
   }
   function highest(min,max,stride,clears) {
     const maxStep=Math.round((max-min)/stride);
@@ -217,66 +221,51 @@ export function projectionRange({minLevel,maxLevel,minStrength=minLevel,maxStren
       return requireSpareHit ? result.win && hasSpareHit(result) && result.hits<=hitLimit : result;
     });
   }
-  // Check every scenario at single-level precision. Each fight may end
-  // on a different round, so compare against that fight's own next hit,
-  // including enrage and before any further healing.
+  function survives(level,b,out,inc,requireSpareHit) {
+    if(!requireSpareHit)return encounter(level,b,out,inc);
+    const f=encounter(level,b,out,inc,'summary');
+    return f.win && hasSpareHit(f);
+  }
+  function clearsAll(level,b,requireSpareHit=false) {
+    for(const out of outgoing)for(const inc of incoming) {
+      if(!survives(level,b,out,inc,requireSpareHit))return false;
+    }
+    return true;
+  }
   function exactCeiling(b,requireSpareHit=false) {
-    const survives=(level,out,inc)=>{
-      if(!requireSpareHit)return encounter(level,b,out,inc);
-      const f=encounter(level,b,out,inc,'summary');
-      return f.win && hasSpareHit(f);
-    };
-    const clearsAll=level=>{
-      for(const out of outgoing)for(const inc of incoming) {
-        if(!survives(level,out,inc))return false;
-      }
-      return true;
-    };
-    if(!requireSpareHit || quantity===1)return highest(minStrength,maxStrength,1,clearsAll);
-    // Every valid recommendation must pass this corner. Find its upper
-    // bound first, then verify every other case at that strength. Another
-    // round can change healing, so fall back to the full search if needed.
-    const bound=highest(minStrength,maxStrength,1,level=>survives(level,outgoing[0],incoming.at(-1)));
-    if(bound.level==null || clearsAll(bound.level))return bound;
-    return highest(minStrength,maxStrength,1,clearsAll);
+    // Every passing strength must win this corner. Check the other cases
+    // at its upper bound and search below it if any of them fail.
+    const bound=highest(minStrength,maxStrength,1,n=>survives(n,b,outgoing[0],incoming.at(-1),requireSpareHit));
+    if(bound.level==null || quantity===1 || clearsAll(bound.level,b,requireSpareHit))return bound;
+    return {...highest(minStrength,bound.level-1,1,n=>clearsAll(n,b,requireSpareHit)),capped:false};
   }
   function recommended(b) {
-    const normal=n=>encounter(n,b,0,0,'summary');
-    const reserve=n=>{
-      const f=normal(n);
-      return f.win && hasSpareHit(f);
-    };
-    const qualifies=n=>{
-      if(!reserve(n))return false;
-      for(const out of outgoing)for(const inc of incoming) {
-        if((out || inc) && !encounter(n,b,out,inc))return false;
-      }
-      return true;
-    };
-    // Bound the search cheaply for each upgrade. Verify every scenario
-    // before returning, including after moving to a lower hit count.
-    let target=highest(minStrength,maxStrength,1,n=>reserve(n) &&
-      (quantity===1 || encounter(n,b,outgoing[0],incoming.at(-1))));
-    while(target.level!=null) {
-      const n=target.level;
-      if(!qualifies(n)) {
-        target={...highest(minStrength,n-1,1,qualifies),capped:false};
-        continue;
-      }
-      // The distance to the next attack resets each time the hit count
-      // increases. Search only the next 24 strengths of this build, not
-      // the API mob's interval, which can be several attacks behind it.
-      const hits=normal(n).hits;
-      let lo=n,hi=Math.min(n+attackGap-1,maxStrength);
-      if(hi===lo || normal(hi).hits<=hits)break;
-      while(hi-lo>1) {
-        const mid=Math.floor((lo+hi)/2);
-        if(normal(mid).hits>hits)hi=mid; else lo=mid;
-      }
-      const level=hi-attackGap;
-      target={level:level<minStrength?null:level,capped:false};
+    // Use the normal attack count at this build's win limit. The selected
+    // mob can be many rounds away, especially after an upgrade or pet swap.
+    const limit=exactCeiling(b);
+    if(limit.level==null || limit.capped)return limit;
+
+    // Isolate attack timing from survival. Suppressing incoming damage
+    // here lets us find the extra attack even if an earlier hit is lethal.
+    // Actual win checks always include the full incoming damage settings.
+    const hitsAt=n=>encounter(n,b,0,-1,'summary').hits;
+    const hits=hitsAt(limit.level);
+    let lo=limit.level,hi=Math.min(lo+attackGap,maxStrength);
+    while(hitsAt(hi)<=hits) {
+      if(hi===maxStrength)return limit; // No transition in the modeled range.
+      lo=hi;
+      hi=Math.min(maxStrength,lo+(lo-limit.level));
     }
-    return target;
+    while(hi-lo>1) {
+      const mid=Math.floor((lo+hi)/2);
+      if(hitsAt(mid)>hits)hi=mid; else lo=mid;
+    }
+    // Skip steps already known to be above the all-check win limit.
+    const start=hi-attackGap*Math.ceil((hi-limit.level)/attackGap);
+    for(let level=start;level>=minStrength;level-=attackGap) {
+      if(clearsAll(level,b))return {level,capped:false,nextHitLevel:hi};
+    }
+    return {level:null,capped:false,nextHitLevel:hi};
   }
   return {quantity,step,spread,incomingSpread,maxLevel,minLevel,minStrength,maxStrength,exactCeiling,recommended,
     baseline:ceiling(before),before,

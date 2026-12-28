@@ -33,7 +33,7 @@ export function optimizePets(player,model) {
   if(active.length<slots)teams.push(compare(active));
   teams.sort((a,b)=>(b.mob.level??0)-(a.mob.level??0) || a.added.length-b.added.length);
   const best=teams[0];
-  if(best.mob.level==null)return {reason:'No tested team can take a spare hit in the modeled range.'};
+  if(best.mob.level==null)return {reason:'No tested team qualifies for a recommendation in the modeled range.'};
   const alternatives=teams.filter(t=>t.added.length && t.mob.level!=null);
   const check=model.test(best.mob.level,best.build);
   return {baseline,active,best,alternatives,tested:teams.length,check};

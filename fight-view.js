@@ -1,8 +1,8 @@
 import {icon, compact, fmt, choice, esc, pct, md} from './ui.js';
 import {mobGain} from './model.js?v=6';
 import {compatibleReports} from './profile-settings.js';
-import {enemyCurve} from './enemy-curve.js?v=9';
-import {attackGap,hasSpareHit} from './combat.js?v=8';
+import {enemyCurve} from './enemy-curve.js?v=10';
+import {attackGap,hasSpareHit} from './combat.js?v=9';
 import {immunityHits} from './estimates.js?v=12';
 
 export function testScore(wins,total) {
@@ -75,7 +75,7 @@ function logComparison(s) {
     ${m.calibrated?`<h3>Current build at ${fmt(active)}</h3>
       <p>Spell damage shifted by ${log.spellDrift.toFixed(6)}% in the log. Both checks use ±${fmt(log.spread)}% enemy damage.</p>
       <dl class="my-2">${score('Spells',m.defaultSpread)}${score('Spells',1)}</dl>
-      <p>These comparisons show the toughest test. The recommendation checks the spare hit at normal damage.</p>`:
+      <p>These comparisons show the toughest test. A spare hit is optional.</p>`:
       '<p>The measured spell range only applies to similar builds and strengths. The wider default allows for model error.</p>'}
     <div class="grid justify-items-start gap-2">
       ${m.customRanges?'<button type="button" class="text-btn" data-act="auto-spread">Restore automatic ranges</button>':''}
@@ -204,6 +204,43 @@ function comparison(s) {
   return {selected,options,summary};
 }
 
+function targetReason(m,build,target,jump,label) {
+  const {level,nextHitLevel}=target;
+  if(level==null)return `<p>${label} · No qualifying step in the modeled range.</p>`;
+  if(!nextHitLevel)return `<p>${label} · No higher attack count in range. Using the win limit.</p>`;
+  const path=[`Next hit at ${jump(nextHitLevel,fmt(nextHitLevel))}`];
+  // Keep long descents readable. Link the first and final failed checks.
+  const steps=(nextHitLevel-level)/attackGap;
+  const failed=steps>4?[1,2,null,steps-1]:Array.from({length:steps-1},(_,i)=>i+1);
+  for(const step of failed) {
+    if(step==null){path.push('…');continue;}
+    const n=nextHitLevel-step*attackGap;
+    const {wins,total}=m.test(n,build);
+    path.push(`${jump(n,fmt(n))} <span class="tight">${wins}/${total}</span>`);
+  }
+  path.push(`${jump(level,fmt(level))} <span class="positive">${m.quantity}/${m.quantity}</span>`);
+  return `<div class="step-comparison"><strong>${label}</strong><span>${path.join(' → ')}</span></div>`;
+}
+
+function checkBreakdown(level,base,next,label,upgraded) {
+  if(!base.cases)return '';
+  const percent=x=>(100*(1+x)).toLocaleString('en-US',{maximumFractionDigits:6})+'%';
+  const table=(title,{cases})=>{
+    const spells=[...new Set(cases.map(c=>c.out))], damage=[...new Set(cases.map(c=>c.inc))];
+    const cell=c=>`<td class="${c.win?'positive':'negative'}">${c.win?'Win':c.win===false?'Loss':'Limit'} · ${fmt(c.hits)}</td>`;
+    return `<table class="checks"><caption>${title} · #${fmt(level)}</caption>
+      <thead><tr><th scope="col">Spells</th>${damage.map(inc=>`<th scope="col">Enemy<br>${percent(inc)}</th>`).join('')}</tr></thead>
+      <tbody>${spells.map(out=>`<tr><th scope="row">${percent(out)}</th>${cases.filter(c=>c.out===out).map(cell).join('')}</tr>`).join('')}</tbody>
+    </table>`;
+  };
+  const same=base.cases.every((c,i)=>c.win===next.cases[i].win && c.hits===next.cases[i].hits);
+  return `<details class="check-breakdown"><summary>${base.total===1?'What does this check test?':'What do the '+base.total+' checks test?'}</summary>
+    <p>Each cell shows the result and enemy hit count for one fight. Rows change your spell damage. Columns change incoming damage. Both stay at the indicated percentage of their estimates for the whole fight.</p>
+    ${table(same?label+' and '+upgraded:label,base)}${same?'':table(upgraded,next)}
+    <p>100% uses normal damage. The ranges test how sensitive the result is to estimation errors. Passing every check cannot guarantee a win in game.</p>
+  </details>`;
+}
+
 function attackSummary(m,active,jump) {
   if(!m.timing)return '';
   const {edge,weak,strong,spellGain,spellDrop,overkill}=m.timing;
@@ -255,17 +292,17 @@ export function fightPage(s) {
       ${icon('arrow',23)}
       <div><small>${selected?.petKey?'After pet swap':selected?'After upgrade':upgraded}</small><b>${mob(projected)}</b>${deltaLabel(m,projected,recommended)}</div>
     </div>
-    <p>Recommended mobs pass ${m.quantity===1?'the active test':'all '+m.quantity+' tests'} and survive one more hit before healing at normal damage.
-      Each target stays at least ${attackGap} levels below the next enemy hit for its own attack count. Harder tests can finish without a spare hit.
-      ${c.immunity||c.resurrect||after.combat?.immunity||after.combat?.resurrect?'Unused blocks and revives count toward that hit.':''}
-      ${recommended.level==null?'No tested mob leaves that buffer on the starting build.':''}</p>
+    <p>Starting at the win limit, we find the first stronger mob that takes an extra attack at normal spell damage.
+      From there we step down ${attackGap} levels at a time until ${m.quantity===1?'the active test passes':'all '+m.quantity+' tests pass'}. A spare hit is optional.</p>
+    ${targetReason(m,before,recommended,jump,label)}
+    ${projected.level!==recommended.level || projected.nextHitLevel!==recommended.nextHitLevel?targetReason(m,after,projected,jump,upgraded):''}
     <div class="step-comparison">
       <strong>Win limit</strong>
       <span>${mob(limit)} → ${mob(upgradedLimit)} ${deltaLabel(m,upgradedLimit,limit)}</span>
     </div>
     <p>The win limit requires a win in every test. ${above?`At ${jump(limit.level+1,fmt(limit.level+1))}, the starting build passed ${above.wins}/${above.total} tests.`:
       limit.capped?'The starting build passes at the highest modeled strength.':'No modeled level passes every test on the starting build.'}
-      These checks cannot guarantee a win in game.</p>
+      </p>
     <form id="target-form">
       <label for="strength">Test mob strength</label>
       <div class="lookup">${jump(target-m.step,'−'+fmt(m.step))}<input id="strength" name="strength" aria-label="Target mob strength" type="number" required value="${target}" min="${m.minStrength}" max="${m.maxStrength}">${jump(target+m.step,'+'+fmt(m.step))}<button class="btn">Test</button></div>
@@ -274,6 +311,7 @@ export function fightPage(s) {
     ${note && note!==m.projectionNote?`<p class="tight">${esc(note)}</p>`:''}
     ${attackSummary(m,s.player.Enemy,jump)}
     <div class="outcomes">${outcome(label+' · #'+fmt(target),base)}${outcome(upgraded+' · #'+fmt(target),next)}</div>
+    ${checkBreakdown(target,base,next,label,upgraded)}
     ${chart(base.normal,next.normal)}
     <details><summary>Damage and healing at #${fmt(target)}</summary>
       <dl>${[['Enemy HP after Curse','enemyHP'],['Spell damage','direct'],['Poison damage','poison'],['Healing','healed'],['HP remaining','health']].map(([k,key])=>`<div><dt>${k}</dt><dd>${compact(base.normal[key])} → ${compact(next.normal[key])}</dd></div>`).join('')}</dl>

@@ -33,6 +33,10 @@ function wardAnchor(level,zone='worldshapers_domain') {
 const wardAnchors=[
   wardAnchor(180000),{level:220000,ratio:1},{level:400000,ratio:1},
   wardAnchor(lowerDrownerLevel,'maelstroms_eye'),wardAnchor(shaperLog237.strength),
+  // Worldshaper at 628,825. The final volley after 236 Poison ticks
+  // implies Ward ≈ 2.479034e16 at the observed Overflow. Keep the
+  // attack curve separate, as a single fight cannot measure its mean.
+  {level:628825,ratio:2.479034e16/sweepWard(628825)},
   wardAnchor(650120),wardAnchor(705920),wardAnchor(735725),{level:800000,ratio:1}
 ];
 function fittedWard(level,measured) {
