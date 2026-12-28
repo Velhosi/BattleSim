@@ -112,6 +112,22 @@ export const drownerLog808=Object.freeze({
   minHit:110.84907343464854e18,maxHit:117.90637697248018e18,spread:3.8,
   minHP:753.15e18,meanHP:1.5609386131386846e21,spellDrift:.000788,enemyWard:5.922967e16
 });
+// Independent runs with different investments. These validate spell variation
+// at the observed hit counts. They do not set enemy stats or player damage.
+export const drownerValidationLogs=Object.freeze([
+  {strength:719548,wardLevel:12,hits:258,fights:1148,skipped:228,
+    avgHit:111.59289134241071e18,minHit:107.86609108980446e18,maxHit:114.88540570902678e18,
+    minHP:1.92e21,meanHP:2.772125435540072e21,spellDrift:.000949},
+  {strength:719624,wardLevel:12,hits:258,fights:2389,skipped:700,
+    avgHit:112.09811461565114e18,minHit:107.95505935402358e18,maxHit:116.03764902863698e18,
+    minHP:1.70e21,meanHP:2.7111050648807007e21,spellDrift:.002132},
+  {strength:719849,wardLevel:12,hits:258,fights:1818,skipped:747,
+    avgHit:112.42990421553984e18,minHit:108.75206447546262e18,maxHit:116.51099357371584e18,
+    minHP:1.87e21,meanHP:2.924697469746979e21,spellDrift:.001770},
+  {strength:720504,wardLevel:13,hits:261,fights:1204,skipped:54,
+    avgHit:113.32792955615394e18,minHit:109.47381799514594e18,maxHit:117.07506580913054e18,
+    minHP:1.64e21,meanHP:2.619551495016611e21,spellDrift:.000880}
+].map(log=>Object.freeze({...log,spread:drownerLog260.spread})));
 export const drownerAttack260=attackFromLog('maelstroms_eye',{
   ...drownerLog260,playerWard:1.6081731225328586e17,enrage:enrageLimit(0,1),reckless:5,resistance:249
 });
@@ -292,6 +308,9 @@ export function simulateCombatRound(s, c, f) {
   const regen=.01*(c.regen||0)*Math.max(0,1-f.hits/200);
   const potential=s.healing+regen*s.maxHP;
   const heal=c.libra ? potential : Math.min(potential,s.maxHP+s.shieldSize-f.hp);
+  // The report counts regeneration even when a revive replaces the HP
+  // balance on this turn. Do not add it to the restored HP a second time.
+  f.healed+=heal;
   f.mana=Math.min(s.maxMana,f.mana+regen*s.maxMana);
   // Model full health without refilling Mana Shield or stacking another
   // heal on this turn. A blocked attack still advances Poison and enrage.
@@ -300,7 +319,6 @@ export function simulateCombatRound(s, c, f) {
     f.hp=s.maxHP;
     return;
   }
-  f.healed+=heal;
   // Logs can include poison and regeneration on a fatal hit. Do not
   // resurrect the player when those effects are recorded.
   if (f.hp<=0) { f.hp=0; f.win=false; }

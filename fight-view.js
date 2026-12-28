@@ -3,7 +3,7 @@ import {mobGain} from './model.js?v=6';
 import {compatibleReports} from './profile-settings.js';
 import {enemyCurve} from './enemy-curve.js?v=9';
 import {hasSpareHit} from './combat.js?v=7';
-import {immunityHits} from './estimates.js?v=10';
+import {immunityHits} from './estimates.js?v=11';
 
 export function testScore(wins,total) {
   return `${wins}/${total} ${total===1?'test':'tests'} passed`;

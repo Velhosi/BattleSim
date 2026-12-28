@@ -1,10 +1,11 @@
-import {drownerLog,drownerLog260,drownerLog754,drownerLog808,estimateEncounter,incomingScale,simulateBattle,hitProtection} from './estimates.js?v=10';
+import {drownerLog,drownerLog260,drownerLog754,drownerLog808,drownerValidationLogs,
+  estimateEncounter,incomingScale,simulateBattle,hitProtection} from './estimates.js?v=11';
 import {enemyHitMultiplier,evaluator,manaState,scenarioFor} from './model.js?v=6';
 import {enemyCurve,enemyRanges} from './enemy-curve.js?v=9';
 import {autoReadings} from './auto-stats.js';
 import {projectionRange,validSpreads} from './combat.js?v=7';
 
-const drownerLogs=[drownerLog,drownerLog260,drownerLog754,drownerLog808];
+const drownerLogs=[drownerLog,drownerLog260,drownerLog754,drownerLog808,...drownerValidationLogs];
 
 // Search in single levels, even when upgrades use a coarser mob step.
 // A death on the same hit is a defense limit, not an extra attack.
@@ -43,11 +44,13 @@ export function profileModel(player,settings={}) {
   const sustained=c.sagittarius && base.fight.hits>c.enrage;
   const benchmark=!enemy.provisional && player.Zone==='maelstroms_eye' && sustained
     ? drownerLogs.reduce((a,b)=>Math.abs(level-a.strength)<=Math.abs(level-b.strength)?a:b) : null;
-  // Treat the two later observations as separate intervals. Check the
-  // loaded build at the nearer reference, including when the player has
-  // moved down to retain one hit in reserve.
+  // Check the loaded build at the nearest reference, including when the
+  // player has moved down to retain one hit in reserve. The later runs
+  // used Curse, Poison and Ward, with two different Ward levels.
   function inLoggedInterval() {
     if(level<=drownerLog754.strength)return base.fight.hits>=drownerLog.hits;
+    if(benchmark.wardLevel!=null && (c.ward!==benchmark.wardLevel || c.haste || c.regen ||
+        c.damagePet || c.focusPet || c.resistancePet || c.immunity || c.resurrect))return false;
     const matches=n=>{
       const f=estimateEncounter(player,automatic,n,enemyCurve(player.Zone,n,c.curse)).fight;
       return f?.win && f.hits===benchmark.hits;
@@ -58,7 +61,7 @@ export function profileModel(player,settings={}) {
     return matches(level-1);
   }
   const calibrated=Boolean(benchmark && level>=drownerLog.strength &&
-    base.fight.hits<=drownerLog260.hits+1 &&
+    base.fight.hits<=Math.max(drownerLog260.hits,benchmark.hits)+1 &&
     base.overflow>0 && base.advantage && c.staff===base.element &&
     c.enrage===201 && c.aries && c.raging===2 && c.reckless===5 && c.curse===13 && c.poison===13 &&
     inLoggedInterval());
