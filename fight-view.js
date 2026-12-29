@@ -60,6 +60,10 @@ function logComparison(s) {
   }
   const active=s.player.Enemy;
   const replay=m.encounter(log.strength,m.before,0,0,'summary');
+  const change=log.spellChange;
+  const drift=change
+    ? `Spell damage rose ${change.increase}% between consecutive wins. It varied by ${change.earlyDrift}% over the first ${fmt(change.after)} fights and ${change.lateDrift}% over the last ${fmt(log.fights-change.after)}.`
+    : `Spell damage shifted by ${log.spellDrift.toFixed(6)}% in the log.`;
   const score=(name,width)=>{
     const result=m.test(active,m.before,width,log.spread);
     const worst=result.worst;
@@ -73,7 +77,7 @@ function logComparison(s) {
     <div class="between mt-1 text-xs text-zinc-400">Lowest HP left <b class="text-zinc-200">${compact(log.minHP)}</b></div>
     <p>At the same strength, your current build ${replay.win?'wins after '+fmt(replay.hits)+' hits with '+compact(replay.health)+' HP left':replay.win===false?'falls on hit '+fmt(replay.hits):'reaches the turn limit'} in the normal replay.</p>
     ${m.calibrated?`<h3>Current build at ${fmt(active)}</h3>
-      <p>Spell damage shifted by ${log.spellDrift.toFixed(6)}% in the log. Both checks use ±${fmt(log.spread)}% enemy damage.</p>
+      <p>${drift} Both comparisons use ±${fmt(log.spread)}% enemy damage.</p>
       <dl class="my-2">${score('Spells',m.defaultSpread)}${score('Spells',1)}</dl>
       <p>These comparisons show the toughest test. A spare hit is optional.</p>`:
       '<p>The measured spell range only applies to similar builds and strengths. The wider default allows for model error.</p>'}

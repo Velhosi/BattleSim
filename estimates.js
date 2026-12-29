@@ -126,7 +126,13 @@ export const drownerValidationLogs=Object.freeze([
     minHP:1.87e21,meanHP:2.924697469746979e21,spellDrift:.001770},
   {strength:720504,wardLevel:13,hits:261,fights:1204,skipped:54,
     avgHit:113.32792955615394e18,minHit:109.47381799514594e18,maxHit:117.07506580913054e18,
-    minHP:1.64e21,meanHP:2.619551495016611e21,spellDrift:.000880}
+    minHP:1.64e21,meanHP:2.619551495016611e21,spellDrift:.000880},
+  // Spell damage stepped up between two consecutive kills. Compare each
+  // side to its own profile snapshot rather than treating the step as noise.
+  {strength:720862,wardLevel:13,hits:261,fights:1985,skipped:1437,
+    avgHit:115.67565527213917e18,minHit:111.37804082368351e18,maxHit:119.94701062556438e18,
+    minHP:1.09e21,meanHP:2.202362720403025e21,spellSpread:.005,
+    spellChange:Object.freeze({after:1638,increase:.107673,earlyDrift:.002114,lateDrift:.000263})}
 ].map(log=>Object.freeze({...log,spread:drownerLog260.spread})));
 export const drownerAttack260=attackFromLog('maelstroms_eye',{
   ...drownerLog260,playerWard:1.6081731225328586e17,enrage:enrageLimit(0,1),reckless:5,resistance:249

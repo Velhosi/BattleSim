@@ -1,5 +1,5 @@
 import {drownerLog,drownerLog260,drownerLog754,drownerLog808,drownerValidationLogs,
-  estimateEncounter,incomingScale,simulateBattle,hitProtection} from './estimates.js?v=12';
+  estimateEncounter,incomingScale,simulateBattle,hitProtection} from './estimates.js?v=13';
 import {enemyHitMultiplier,evaluator,manaState,scenarioFor} from './model.js?v=6';
 import {enemyCurve,enemyRanges} from './enemy-curve.js?v=10';
 import {autoReadings} from './auto-stats.js';
@@ -67,12 +67,11 @@ export function profileModel(player,settings={}) {
   // Compare with the nearest run. Never substitute its damage for the
   // loaded build's actual Ward, resistance or number of enemy attacks.
   const sustained=c.sagittarius && base.fight.hits>c.enrage;
-  const benchmark=!enemy.provisional && player.Zone==='maelstroms_eye' && sustained
+  const nearest=!enemy.provisional && player.Zone==='maelstroms_eye' && sustained
     ? drownerLogs.reduce((a,b)=>Math.abs(level-a.strength)<=Math.abs(level-b.strength)?a:b) : null;
-  // Check the loaded build at the nearest reference, including when the
-  // player has moved down to retain one hit in reserve. The later runs
-  // used Curse, Poison and Ward, with two different Ward levels.
-  function inLoggedInterval() {
+  // Check the loaded build's timing at the reference itself. The later
+  // runs used Curse, Poison and Ward, with two different Ward levels.
+  function inLoggedInterval(benchmark) {
     if(level<=drownerLog754.strength)return base.fight.hits>=drownerLog.hits;
     if(benchmark.wardLevel!=null && (c.ward!==benchmark.wardLevel || c.haste || c.regen ||
         c.damagePet || c.focusPet || c.resistancePet || c.immunity || c.resurrect))return false;
@@ -85,14 +84,24 @@ export function profileModel(player,settings={}) {
     if(level<benchmark.strength)return base.fight.win && base.fight.hits>=benchmark.hits-1;
     return matches(level-1);
   }
-  const calibrated=Boolean(benchmark && level>=drownerLog.strength &&
-    base.fight.hits<=Math.max(drownerLog260.hits,benchmark.hits)+1 &&
+  const sameMechanics=nearest && level>=drownerLog.strength &&
+    base.fight.hits<=Math.max(drownerLog260.hits,nearest.hits)+1 &&
     base.overflow>0 && base.advantage && c.staff===base.element &&
-    c.enrage===201 && c.aries && c.raging===2 && c.reckless===5 && c.curse===13 && c.poison===13 &&
-    inLoggedInterval());
-  // Allow for drift between a recorded run and the profile snapshot.
-  // Retain the earlier, narrower allowance only near the original logs.
-  const defaultSpread=!calibrated ? 1 : level<=717633 ? .005 : .01;
+    c.enrage===201 && c.aries && c.raging===2 && c.reckless===5 && c.curse===13 && c.poison===13;
+  // Between two runs of the same length, a new reference can be closer
+  // but already require an extra attack on the older build. Check the
+  // other side of this interval before falling back to the wide test.
+  let matched=null;
+  if(sameMechanics) {
+    if(inLoggedInterval(nearest))matched=nearest;
+    else if(nearest.wardLevel!=null && level!==nearest.strength) {
+      const other=drownerLogs[drownerLogs.indexOf(nearest)+Math.sign(level-nearest.strength)];
+      if(other?.wardLevel===nearest.wardLevel && other.hits===nearest.hits && inLoggedInterval(other))matched=other;
+    }
+  }
+  const benchmark=matched??nearest;
+  const calibrated=Boolean(matched);
+  const defaultSpread=calibrated ? (matched.spellSpread??(level<=717633 ? .005 : .01)) : 1;
   const spread=settings.spread??defaultSpread;
   // A single observation cannot establish variance. For similar enraged
   // fights, borrow the wider incoming stress range without claiming a log.
