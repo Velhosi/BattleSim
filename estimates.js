@@ -39,13 +39,13 @@ export function worldshaperAttack(level) {
 
 // Remove the reference build's enrage and defenses before applying the
 // loaded player's modifiers. Earlier samples used Sagittarius.
-function attackFromLog(zone,{strength,playerWard,hits,enrage,avgHit,reckless,resistance,sagittarius=true}) {
+function attackFromLog(zone,{strength,playerWard,hits,enrage,avgHit,reckless,resistance,resistancePet=0,sagittarius=true}) {
   const focus=.616*strength**1.4;
   const growth=enemyHitMultiplier({enrage,sagittarius},enrage+1);
   const hitWeight=hits<=enrage?hits:enrage+growth*(growth**(hits-enrage)-1)/(growth-1);
   const opening=avgHit*hits/hitWeight;
   const attack=opening*(playerWard+focus)/focus;
-  return attack/attackRatio(attackReference[zone],reckless,resistance);
+  return attack/attackRatio(attackReference[zone],reckless,resistance)/.85**resistancePet;
 }
 
 function observation(zone,reading) {
@@ -74,11 +74,22 @@ export const lowerDrownerLevel=lowerDrowner[0];
 // without blocking attacks. Four times the observed 0.822% relative
 // sample deviation rounds up to 4% for the fight-wide stress test.
 export const shaperLog230=Object.freeze({
-  strength:178852,hits:230,fights:786,losses:27,skipped:10,
+  strength:178852,hits:230,fights:786,losses:27,skipped:10,referencePet:'Resurrect',
   avgHit:87178154060.47,minHit:84591823062,maxHit:89229960475,spread:4
 });
 export const shaperAttack230=attackFromLog('worldshapers_domain',{
   ...shaperLog230,playerWard:53749536146.83382,enrage:200,sagittarius:false,reckless:0,resistance:97
+});
+
+// Independent Resistance run. All six losses and all 2,983 wins took
+// 232 hits. Four times the relative SD of 0.885% also rounds up to 4%.
+export const shaperLog232=Object.freeze({
+  strength:179369,hits:232,fights:2989,losses:6,skipped:164,referencePet:'Resistance',
+  avgHit:24097521210.02,minHit:23368588549,maxHit:24773322093,spread:shaperLog230.spread
+});
+export const shaperAttack232=attackFromLog('worldshapers_domain',{
+  ...shaperLog232,playerWard:53749536146.83382,enrage:200,sagittarius:false,
+  reckless:0,resistance:97,resistancePet:9
 });
 
 // The export summary includes 250 tooltip values, with 101 skipped
@@ -300,9 +311,14 @@ export function immunityHits(c) {
 
 // Use the same decision for a real enemy turn and for the spare-hit check.
 // Immunity starts on the first lethal hit. Its window then runs continuously.
-export function hitProtection(c,f,damage) {
+export function hitProtection(c,f,damage,healing=0) {
   if(c.immunity && (f.blocked || damage>=f.hp) && (f.blocked||0)<immunityHits(c))return 'Immunity';
   if(damage>=f.hp && (f.revives||0)<c.resurrect)return 'Resurrect';
+  // Eight wins at 179,369 finished below one natural heal. At zero HP
+  // after the hit, the cap always has room for a life-saving heal.
+  // Keep the previous order for effects without comparable observations.
+  if(damage>=f.hp && !c.libra && !c.regen && !c.resurrect && !c.immunity &&
+      f.hp-damage+healing>0)return 'Healing';
   return null;
 }
 
@@ -331,7 +347,7 @@ export function simulateCombatRound(s, c, f) {
   f.enemy-=direct;
   f.hits++;
   let hit=s.incoming*enemyHitMultiplier(c,f.hits);
-  const protection=(c.immunity || c.resurrect) && hitProtection(c,f,hit);
+  const protection=(c.immunity || hit>=f.hp) && hitProtection(c,f,hit,s.healing);
   if(protection==='Immunity') {
     f.blocked=(f.blocked||0)+1;
     hit=0;
@@ -355,9 +371,7 @@ export function simulateCombatRound(s, c, f) {
     f.hp=s.maxHP;
     return;
   }
-  // Logs can include poison and regeneration on a fatal hit. Do not
-  // resurrect the player when those effects are recorded.
-  if (f.hp<=0) { f.hp=0; f.win=false; }
+  if (f.hp<=0 && protection!=='Healing') { f.hp=0; f.win=false; }
   else f.hp+=heal;
 }
 

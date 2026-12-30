@@ -1,7 +1,7 @@
 import {drownerLog,drownerLog260,drownerLog754,drownerLog808,drownerValidationLogs,
-  estimateEncounter,incomingScale,simulateBattle,hitProtection,shaperLog230,shaperLog262,shaperGrowthChange} from './estimates.js?v=15';
+  estimateEncounter,incomingScale,simulateBattle,hitProtection,shaperLog230,shaperLog232,shaperLog262,shaperGrowthChange} from './estimates.js?v=16';
 import {enemyHitMultiplier,evaluator,manaState,scenarioFor} from './model.js?v=6';
-import {enemyCurve,enemyRanges} from './enemy-curve.js?v=11';
+import {enemyCurve,enemyRanges} from './enemy-curve.js?v=12';
 import {autoReadings} from './auto-stats.js';
 import {projectionRange,validSpreads} from './combat.js?v=9';
 
@@ -107,10 +107,10 @@ export function profileModel(player,settings={}) {
   // mob (or dying early on a harder one) should leave this range intact.
   const highShaper=player.Zone==='worldshapers_domain' && c.sagittarius &&
     estimateEncounter(player,automatic,shaperGrowthChange,enemyCurve(player.Zone,shaperGrowthChange,c.curse)).fight?.win;
-  // A fixed fight average cannot predict which individual hit consumes
-  // a revive. Keep the wider range as the selected mob changes.
-  const reviveShaper=player.Zone==='worldshapers_domain' && c.resurrect && !c.sagittarius && !c.immunity;
-  const incomingLog=highShaper?shaperLog262:reviveShaper?shaperLog230:null;
+  // Both 10% enrage samples support the same margin. Changing pets
+  // changes the example shown, while preserving the preview's tests.
+  const ordinaryShaper=player.Zone==='worldshapers_domain' && !c.sagittarius;
+  const incomingLog=highShaper?shaperLog262:ordinaryShaper?(c.resurrect?shaperLog230:shaperLog232):null;
   const defaultIncoming=benchmark?.spread??incomingLog?.spread??
     (enemy.provisional && sustained?drownerLog260.spread:defaultSpread);
   const incomingSpread=settings.incomingSpread??(settings.spread==null || spread===1 ? defaultIncoming : spread);
@@ -172,7 +172,7 @@ export function profileModel(player,settings={}) {
     const fight=simulateBattle({...b,enemyHP,incoming:opening,roundDamage,spellsPerRound:b.spellsPerRound??base.spellsPerRound},combat,trace===true);
     if(!trace)return Boolean(fight.win);
     const nextHit=opening*enemyHitMultiplier(combat,fight.hits+1);
-    const nextProtection=fight.win?hitProtection(combat,fight,nextHit):null;
+    const nextProtection=fight.win?hitProtection(combat,fight,nextHit,b.healing):null;
     return {...fight,enemyHP,nextHit,nextProtection,health:fight.hp,shieldAndHp:b.maxHP+b.shieldSize};
   }
   const range=projectionRange({minLevel,maxLevel,minStrength:floor,maxStrength:limit,step,spread,incomingSpread,encounter,

@@ -1,6 +1,6 @@
 import {calculateEnemyStats,convertAttack,drownerAttack,drownerAttack260,drownerLog260,worldshaperAttack,
   drownerHPGrowth,drownerLevel,drownerWard,drownerLog808,lowerDrownerLevel,shaperLog230,shaperAttack230,
-  shaperLog237,worldburnerLevel} from './estimates.js?v=15';
+  shaperLog232,shaperAttack232,shaperLog237,worldburnerLevel} from './estimates.js?v=16';
 
 // Only used by the automatic forecast. Keep calculateEnemyStats strict so
 // independent checks can still distinguish measurements from extensions.
@@ -64,6 +64,7 @@ const measured=level=>({level,rawAttack:calculateEnemyStats('worldshapers_domain
 const [start,end]=bossRange.map(level=>({level,rawAttack:worldshaperAttack(level)}));
 const [early,low,mid,logged,late]=[150000,175000,180000,shaperLog237.strength,735725].map(measured);
 const lowSample={level:shaperLog230.strength,rawAttack:shaperAttack230};
+const resistanceSample={level:shaperLog232.strength,rawAttack:shaperAttack232};
 function worldshaper(level,curse) {
   const baseEnemyHP=sweepHP(level);
   const hp={baseEnemyHP,enemyHP:baseEnemyHP*.8**curse};
@@ -73,7 +74,8 @@ function worldshaper(level,curse) {
   const enemy=calculateEnemyStats('worldshapers_domain',level,curse);
   if(level<early.level)enemy.rawAttack=attackBetween(level,start,early);
   else if(level>low.level && level<mid.level) {
-    const [a,b]=level<=lowSample.level?[low,lowSample]:[lowSample,mid];
+    const [a,b]=level<=lowSample.level?[low,lowSample]:
+      level<=resistanceSample.level?[lowSample,resistanceSample]:[resistanceSample,mid];
     enemy.rawAttack=logLine(level,a.level,b.level,a.rawAttack,b.rawAttack);
   }
   else if(level>mid.level && level<logged.level)enemy.rawAttack=attackBetween(level,mid,logged);

@@ -3,16 +3,16 @@ import {items, sample, samplePrices, marketSnapshot, readPlayer, parseAmount} fr
 import {scenarioFor, upgrades, rankOptions, evaluator, maxSize, manaState} from './model.js?v=6';
 import {capture, combatKeys, makeProjection} from './combat.js?v=9';
 import {parseBattleLog} from './log-parser.js';
-import {fightPage, reportDialog} from './fight-view.js?v=17';
-import {profileModel} from './profile-model.js?v=17';
+import {fightPage, reportDialog} from './fight-view.js?v=18';
+import {profileModel} from './profile-model.js?v=18';
 import {compatibleReports,loadProfileSettings,reportSettings} from './profile-settings.js';
-import {profileEncounter} from './estimate-view.js?v=15';
-import {openingOnly} from './enemy-curve.js?v=11';
+import {profileEncounter} from './estimate-view.js?v=16';
+import {openingOnly} from './enemy-curve.js?v=12';
 import {forInvestments, nextUpgrades, nextShardUpgrades} from './forecast.js?v=6';
 import {optimizePinnacle} from './pinnacle.js';
 import {optimizePets} from './pets.js?v=2';
 import {icon, esc, fmt} from './ui.js';
-import * as view from './planner.js?v=17';
+import * as view from './planner.js?v=18';
 
 const $ = sel=>document.querySelector(sel);
 const dialog=$('dialog');

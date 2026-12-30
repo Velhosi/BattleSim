@@ -1,12 +1,12 @@
 import {elements, items, zones} from './data.js';
 import {defaultSize, quantity, battle, manaState, conduitLogCost, cost, mobGain, compareEfficiency} from './model.js?v=6';
 import {icon, fmt, compact, md, esc, cap, groupNames, choice} from './ui.js';
-import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=17';
-import {profileModel} from './profile-model.js?v=17';
-import {immunityHits} from './estimates.js?v=15';
+import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=18';
+import {profileModel} from './profile-model.js?v=18';
+import {immunityHits} from './estimates.js?v=16';
 import {autoReadings} from './auto-stats.js';
 import {reportSettings} from './profile-settings.js';
-import {enemyRanges,openingOnly} from './enemy-curve.js?v=11';
+import {enemyRanges,openingOnly} from './enemy-curve.js?v=12';
 import {attackGap,hasSpareHit,makeProjection} from './combat.js?v=9';
 
 export function playerStatus(s) {
@@ -334,6 +334,8 @@ export function petCard(s) {
     ${best.mob.capped?'<small>Reached the highest modeled strength.</small>':''}
     ${combat.immunity?`<small>Immunity can block ${fmt(immunityHits(combat))} hits after Reckless.</small>`:''}
     ${protection?`<small class="tight">The spare hit depends on ${protection} at normal damage.</small>`:''}
+    ${check.normal.win && check.normal.nextHit && !hasSpareHit(check.normal)?
+      `<small class="tight">Tight win at ${fmt(best.mob.level)}. At normal damage, ${compact(check.normal.health)} HP remains against a possible ${compact(check.normal.nextHit)} next hit.</small>`:''}
     ${change?`<button class="btn wide" data-act="pet-team" data-id="${best.petKey}">Simulate pet swap ${icon('arrow')}</button>`:''}
     ${others.length?`<details><summary>Compare other teams</summary>
       <p>Gains are relative to your equipped pets. Gear and Mana Conduit stay fixed.</p>
