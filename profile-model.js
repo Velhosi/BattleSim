@@ -1,7 +1,7 @@
 import {drownerLog,drownerLog260,drownerLog754,drownerLog808,drownerValidationLogs,
-  estimateEncounter,incomingScale,simulateBattle,hitProtection,shaperLog262,shaperGrowthChange} from './estimates.js?v=14';
+  estimateEncounter,incomingScale,simulateBattle,hitProtection,shaperLog230,shaperLog262,shaperGrowthChange} from './estimates.js?v=15';
 import {enemyHitMultiplier,evaluator,manaState,scenarioFor} from './model.js?v=6';
-import {enemyCurve,enemyRanges} from './enemy-curve.js?v=10';
+import {enemyCurve,enemyRanges} from './enemy-curve.js?v=11';
 import {autoReadings} from './auto-stats.js';
 import {projectionRange,validSpreads} from './combat.js?v=9';
 
@@ -107,7 +107,10 @@ export function profileModel(player,settings={}) {
   // mob (or dying early on a harder one) should leave this range intact.
   const highShaper=player.Zone==='worldshapers_domain' && c.sagittarius &&
     estimateEncounter(player,automatic,shaperGrowthChange,enemyCurve(player.Zone,shaperGrowthChange,c.curse)).fight?.win;
-  const incomingLog=highShaper?shaperLog262:null;
+  // A fixed fight average cannot predict which individual hit consumes
+  // a revive. Keep the wider range as the selected mob changes.
+  const reviveShaper=player.Zone==='worldshapers_domain' && c.resurrect && !c.sagittarius && !c.immunity;
+  const incomingLog=highShaper?shaperLog262:reviveShaper?shaperLog230:null;
   const defaultIncoming=benchmark?.spread??incomingLog?.spread??
     (enemy.provisional && sustained?drownerLog260.spread:defaultSpread);
   const incomingSpread=settings.incomingSpread??(settings.spread==null || spread===1 ? defaultIncoming : spread);

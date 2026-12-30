@@ -1,6 +1,6 @@
-import {estimateEncounter} from './estimates.js?v=12';
+import {estimateEncounter} from './estimates.js?v=15';
 import {autoReadings} from './auto-stats.js';
-import {enemyCurve,openingOnly} from './enemy-curve.js?v=10';
+import {enemyCurve,openingOnly} from './enemy-curve.js?v=11';
 import {compact,esc,fmt} from './ui.js';
 
 const enemies={worldshapers_domain:'Worldshaper',maelstroms_eye:'Worlddrowner',blazing_core:'Worldburner'};

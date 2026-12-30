@@ -1,5 +1,6 @@
 import {calculateEnemyStats,convertAttack,drownerAttack,drownerAttack260,drownerLog260,worldshaperAttack,
-  drownerHPGrowth,drownerLevel,drownerWard,drownerLog808,lowerDrownerLevel,shaperLog237,worldburnerLevel} from './estimates.js?v=9';
+  drownerHPGrowth,drownerLevel,drownerWard,drownerLog808,lowerDrownerLevel,shaperLog230,shaperAttack230,
+  shaperLog237,worldburnerLevel} from './estimates.js?v=15';
 
 // Only used by the automatic forecast. Keep calculateEnemyStats strict so
 // independent checks can still distinguish measurements from extensions.
@@ -31,7 +32,9 @@ function wardAnchor(level,zone='worldshapers_domain') {
   return {level,ratio:calculateEnemyStats(zone,level).enemyWard/sweepWard(level)};
 }
 const wardAnchors=[
-  wardAnchor(180000),{level:220000,ratio:1},{level:400000,ratio:1},
+  // Sustained spells at 176,455 and 178,852 agree with the sweep.
+  // Blend out the older low-mana Ward fit before those measurements.
+  wardAnchor(175000),{level:176455,ratio:1},{level:400000,ratio:1},
   wardAnchor(lowerDrownerLevel,'maelstroms_eye'),wardAnchor(shaperLog237.strength),
   // Worldshaper at 628,825. The final volley after 236 Poison ticks
   // implies Ward ≈ 2.479034e16 at the observed Overflow. Keep the
@@ -59,7 +62,8 @@ function attackBetween(level,a,b) {
 // the closely measured early segment and the high-level fight replays.
 const measured=level=>({level,rawAttack:calculateEnemyStats('worldshapers_domain',level).rawAttack});
 const [start,end]=bossRange.map(level=>({level,rawAttack:worldshaperAttack(level)}));
-const [early,mid,logged,late]=[150000,180000,shaperLog237.strength,735725].map(measured);
+const [early,low,mid,logged,late]=[150000,175000,180000,shaperLog237.strength,735725].map(measured);
+const lowSample={level:shaperLog230.strength,rawAttack:shaperAttack230};
 function worldshaper(level,curse) {
   const baseEnemyHP=sweepHP(level);
   const hp={baseEnemyHP,enemyHP:baseEnemyHP*.8**curse};
@@ -68,6 +72,10 @@ function worldshaper(level,curse) {
     projectionNote:'Above 800,000 the estimate uses enemy HP and opening hits from losses. Ward is inferred. Long fights here are unverified.'};
   const enemy=calculateEnemyStats('worldshapers_domain',level,curse);
   if(level<early.level)enemy.rawAttack=attackBetween(level,start,early);
+  else if(level>low.level && level<mid.level) {
+    const [a,b]=level<=lowSample.level?[low,lowSample]:[lowSample,mid];
+    enemy.rawAttack=logLine(level,a.level,b.level,a.rawAttack,b.rawAttack);
+  }
   else if(level>mid.level && level<logged.level)enemy.rawAttack=attackBetween(level,mid,logged);
   else if(level>late.level)enemy.rawAttack=attackBetween(level,late,end);
   return {...enemy,...hp,enemyWard:fittedWard(level,enemy.enemyWard),source:'Worldshaper measurements · fitted attack',extrapolated:false};

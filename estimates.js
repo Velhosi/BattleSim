@@ -37,11 +37,12 @@ export function worldshaperAttack(level) {
   return mean/attackRatio(attackReference.worldshapers_domain,0,0);
 }
 
-// Undo Curse, enemy mitigation, enrage (all observations have Sagittarius)
-// and player Ward. Store attacks relative to the reference build for the zone.
-function attackFromLog(zone,{strength,playerWard,hits,enrage,avgHit,reckless,resistance}) {
+// Remove the reference build's enrage and defenses before applying the
+// loaded player's modifiers. Earlier samples used Sagittarius.
+function attackFromLog(zone,{strength,playerWard,hits,enrage,avgHit,reckless,resistance,sagittarius=true}) {
   const focus=.616*strength**1.4;
-  const hitWeight=hits<=enrage?hits:enrage+1.07*(1.07**(hits-enrage)-1)/.07;
+  const growth=enemyHitMultiplier({enrage,sagittarius},enrage+1);
+  const hitWeight=hits<=enrage?hits:enrage+growth*(growth**(hits-enrage)-1)/(growth-1);
   const opening=avgHit*hits/hitWeight;
   const attack=opening*(playerWard+focus)/focus;
   return attack/attackRatio(attackReference[zone],reckless,resistance);
@@ -68,6 +69,17 @@ const lowerDrowner=observation('maelstroms_eye',{
   hits:245,enrage:enrageLimit(0,1),avgHit:2.777300511336703e15,reckless:0,resistance:163
 });
 export const lowerDrownerLevel=lowerDrowner[0];
+
+// All wins and losses lasted 230 hits. Resurrect restored base HP
+// without blocking attacks. Four times the observed 0.822% relative
+// sample deviation rounds up to 4% for the fight-wide stress test.
+export const shaperLog230=Object.freeze({
+  strength:178852,hits:230,fights:786,losses:27,skipped:10,
+  avgHit:87178154060.47,minHit:84591823062,maxHit:89229960475,spread:4
+});
+export const shaperAttack230=attackFromLog('worldshapers_domain',{
+  ...shaperLog230,playerWard:53749536146.83382,enrage:200,sagittarius:false,reckless:0,resistance:97
+});
 
 // The export summary includes 250 tooltip values, with 101 skipped
 // counter increments. Only 83 complete rows survived the paste. Their
