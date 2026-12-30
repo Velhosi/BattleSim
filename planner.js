@@ -1,8 +1,8 @@
 import {elements, items, zones} from './data.js';
 import {defaultSize, quantity, battle, manaState, conduitLogCost, cost, mobGain, compareEfficiency} from './model.js?v=6';
 import {icon, fmt, compact, md, esc, cap, groupNames, choice} from './ui.js';
-import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=15';
-import {profileModel} from './profile-model.js?v=15';
+import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=16';
+import {profileModel} from './profile-model.js?v=16';
 import {immunityHits} from './estimates.js?v=12';
 import {autoReadings} from './auto-stats.js';
 import {reportSettings} from './profile-settings.js';

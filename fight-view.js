@@ -45,6 +45,15 @@ function logComparison(s) {
   const m=s.model, log=m.benchmark;
   if(!log) {
     const reset=m.fitted && m.customRanges?'<button type="button" class="text-btn" data-act="auto-spread">Restore automatic ranges</button>':'';
+    if(m.incomingLog) {
+      const sample=m.incomingLog;
+      return `<details class="battle-log">
+        <summary>${fmt(sample.fights)} fights at Worldshaper #${fmt(sample.strength)}</summary>
+        <p>Each recorded fight took ${sample.hits} hits. Enemy damage averaged ${compact(sample.avgHit,3)} per hit. The highest fight average was ${compact(sample.maxHit,3)} (${pct(sample.maxHit/sample.avgHit)}). The logger missed ${fmt(sample.skipped)} results.</p>
+        <p>Spell damage changed across a gap in the log. We use this sample only to choose the test range. The ±${sample.spread}% automatic range leaves room above the highest fight average. Higher rolls are still possible.</p>
+        ${m.base.fight.hits && m.incomingSpread?`<p>At your current mob #${fmt(s.player.Enemy)}, the normal replay averages ${compact(m.base.fight.avgHit,3)} per hit. The high test increases each attack by ${fmt(m.incomingSpread)}%.</p>`:''}
+      </details>`+reset;
+    }
     const ref=m.base?.observationLog;
     if(!ref)return reset;
     const f=m.base.fight;

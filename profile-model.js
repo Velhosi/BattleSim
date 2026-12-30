@@ -1,5 +1,5 @@
 import {drownerLog,drownerLog260,drownerLog754,drownerLog808,drownerValidationLogs,
-  estimateEncounter,incomingScale,simulateBattle,hitProtection} from './estimates.js?v=13';
+  estimateEncounter,incomingScale,simulateBattle,hitProtection,shaperLog262,shaperGrowthChange} from './estimates.js?v=14';
 import {enemyHitMultiplier,evaluator,manaState,scenarioFor} from './model.js?v=6';
 import {enemyCurve,enemyRanges} from './enemy-curve.js?v=10';
 import {autoReadings} from './auto-stats.js';
@@ -103,9 +103,13 @@ export function profileModel(player,settings={}) {
   const calibrated=Boolean(matched);
   const defaultSpread=calibrated ? (matched.spellSpread??(level<=717633 ? .005 : .01)) : 1;
   const spread=settings.spread??defaultSpread;
-  // A single observation cannot establish variance. For similar enraged
-  // fights, borrow the wider incoming stress range without claiming a log.
-  const defaultIncoming=benchmark?.spread??(enemy.provisional && sustained?drownerLog260.spread:defaultSpread);
+  // Test the build at the attack growth change. Selecting an easier
+  // mob (or dying early on a harder one) should leave this range intact.
+  const highShaper=player.Zone==='worldshapers_domain' && c.sagittarius &&
+    estimateEncounter(player,automatic,shaperGrowthChange,enemyCurve(player.Zone,shaperGrowthChange,c.curse)).fight?.win;
+  const incomingLog=highShaper?shaperLog262:null;
+  const defaultIncoming=benchmark?.spread??incomingLog?.spread??
+    (enemy.provisional && sustained?drownerLog260.spread:defaultSpread);
   const incomingSpread=settings.incomingSpread??(settings.spread==null || spread===1 ? defaultIncoming : spread);
   const customRanges=spread!==defaultSpread || incomingSpread!==defaultIncoming;
   const playerWard=100*base.effectiveWard/(base.effectiveWard+enemy.enemyFocus);
@@ -183,7 +187,7 @@ export function profileModel(player,settings={}) {
   }
   const timing=attackTiming(level,range,enemyAt,c.poison||0);
   const roundEdge=timing?.edge??null;
-  return {...range,fitted:true,benchmark,calibrated,defaultSpread,defaultIncoming,customRanges,timing,roundEdge,referenceHits:base.fight.hits,base,readings,evaluate,
+  return {...range,fitted:true,benchmark,incomingLog,calibrated,defaultSpread,defaultIncoming,customRanges,timing,roundEdge,referenceHits:base.fight.hits,base,readings,evaluate,
     enemyWard,playerWard,projectGear,petBuild,source:enemy.source,extrapolated:enemy.extrapolated,
     projectionNote:enemy.projectionNote};
 }

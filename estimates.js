@@ -29,10 +29,11 @@ export function convertAttack(attack,fromZone,toZone) {
 // Empirical fit to 220 opening attacks at 200 strengths, after undoing
 // 10 Ward on a build with no resistance or Reckless. Return the mean in
 // Worldshaper reference units so incomingScale applies player effects once.
+export const shaperGrowthChange=725000;
 export function worldshaperAttack(level) {
   if(!Number.isFinite(level) || level<10000 || level>2000000)return null;
   const divisor=1+Math.max(0,Math.min(level,180000-level))/10000;
-  const mean=1.55*level**2*1.0000525**level*1.000005**Math.max(0,level-725000)/divisor;
+  const mean=1.55*level**2*1.0000525**level*1.000005**Math.max(0,level-shaperGrowthChange)/divisor;
   return mean/attackRatio(attackReference.worldshapers_domain,0,0);
 }
 
@@ -75,6 +76,16 @@ export const lowerDrownerLevel=lowerDrowner[0];
 export const shaperLog237=Object.freeze({
   strength:571575,hits:237,fights:250,completeRows:83,
   avgHit:276.4439718630484e15,minHit:271.13295578356614e15,maxHit:281.87897964645174e15
+});
+// One strength, two distinct spell readings separated by 715 unseen
+// results. Use this to set the incoming stress test only. We have no
+// simultaneous API snapshots to re-fit base damage or enemy Ward.
+export const shaperLog262=Object.freeze({
+  strength:738425,hits:262,fights:602,skipped:716,
+  avgHit:134.68817541110328e18,minHit:130.57773099739046e18,maxHit:139.78425234851063e18,
+  // Larger within-segment sample SD / mean was 1.136%. Round four
+  // times that up to a whole percent for the high damage check.
+  spread:5
 });
 const midShaper=observation('worldshapers_domain',{
   ...shaperLog237,hp:1.1997639144e79,curse:12,mitigation:.993555284950493,
