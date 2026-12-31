@@ -1,6 +1,6 @@
 import {calculateEnemyStats,convertAttack,drownerAttack,drownerAttack260,drownerLog260,worldshaperAttack,
   drownerHPGrowth,drownerLevel,drownerWard,drownerLog808,lowerDrownerLevel,shaperLog230,shaperAttack230,
-  shaperLog232,shaperAttack232,shaperLog237,worldburnerLevel} from './estimates.js?v=16';
+  shaperLog232,shaperAttack232,shaperLog237,worldburnerLevel} from './estimates.js?v=17';
 
 // Only used by the automatic forecast. Keep calculateEnemyStats strict so
 // independent checks can still distinguish measurements from extensions.

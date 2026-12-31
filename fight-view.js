@@ -1,9 +1,9 @@
 import {icon, compact, fmt, choice, esc, pct, md} from './ui.js';
 import {mobGain} from './model.js?v=6';
 import {compatibleReports} from './profile-settings.js';
-import {enemyCurve} from './enemy-curve.js?v=12';
+import {enemyCurve} from './enemy-curve.js?v=13';
 import {attackGap,hasSpareHit} from './combat.js?v=9';
-import {immunityHits} from './estimates.js?v=16';
+import {immunityHits} from './estimates.js?v=17';
 
 export function testScore(wins,total) {
   return `${wins}/${total} ${total===1?'test':'tests'} passed`;
@@ -54,7 +54,7 @@ function logComparison(s) {
           'Resurrect can trigger on different turns even with the same average damage.':
           'Every loss occurred on the usual final attack.'}
           Both the Resistance and Resurrect samples support the same ±${sample.spread}% enemy damage test. We use it across Worldshaper pet teams without Sagittarius. Individual rolls can still cause losses.</p>`:
-          `<p>Spell damage changed across a gap in the log. We use this sample only to choose the test range. The ±${sample.spread}% automatic range leaves room above the highest fight average. Higher rolls are still possible.</p>`}
+          `<p>Spell damage changed during this run. We use these fights to check the enemy damage range. The ±${sample.spread}% automatic range leaves room above the highest fight average. Higher rolls are still possible.</p>`}
         ${m.base.fight.hits && m.incomingSpread?`<p>At your current mob #${fmt(s.player.Enemy)}, the normal replay averages ${compact(m.base.fight.avgHit,3)} per hit. The high test increases each attack by ${fmt(m.incomingSpread)}%.</p>`:''}
       </details>`+reset;
     }

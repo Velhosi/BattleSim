@@ -1,7 +1,7 @@
 import {drownerLog,drownerLog260,drownerLog754,drownerLog808,drownerValidationLogs,
-  estimateEncounter,incomingScale,simulateBattle,hitProtection,shaperLog230,shaperLog232,shaperLog262,shaperGrowthChange} from './estimates.js?v=16';
+  estimateEncounter,incomingScale,simulateBattle,hitProtection,shaperLog230,shaperLog232,shaperLog261,shaperLog262,shaperGrowthChange} from './estimates.js?v=17';
 import {enemyHitMultiplier,evaluator,manaState,scenarioFor} from './model.js?v=6';
-import {enemyCurve,enemyRanges} from './enemy-curve.js?v=12';
+import {enemyCurve,enemyRanges} from './enemy-curve.js?v=13';
 import {autoReadings} from './auto-stats.js';
 import {projectionRange,validSpreads} from './combat.js?v=9';
 
@@ -110,7 +110,9 @@ export function profileModel(player,settings={}) {
   // Both 10% enrage samples support the same margin. Changing pets
   // changes the example shown, while preserving the preview's tests.
   const ordinaryShaper=player.Zone==='worldshapers_domain' && !c.sagittarius;
-  const incomingLog=highShaper?shaperLog262:ordinaryShaper?(c.resurrect?shaperLog230:shaperLog232):null;
+  const highSample=Math.abs(level-shaperLog261.strength)<Math.abs(level-shaperLog262.strength)
+    ? shaperLog261 : shaperLog262;
+  const incomingLog=highShaper?highSample:ordinaryShaper?(c.resurrect?shaperLog230:shaperLog232):null;
   const defaultIncoming=benchmark?.spread??incomingLog?.spread??
     (enemy.provisional && sustained?drownerLog260.spread:defaultSpread);
   const incomingSpread=settings.incomingSpread??(settings.spread==null || spread===1 ? defaultIncoming : spread);

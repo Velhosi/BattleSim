@@ -1,12 +1,12 @@
 import {elements, items, zones} from './data.js';
 import {defaultSize, quantity, battle, manaState, conduitLogCost, cost, mobGain, compareEfficiency} from './model.js?v=6';
 import {icon, fmt, compact, md, esc, cap, groupNames, choice} from './ui.js';
-import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=18';
-import {profileModel} from './profile-model.js?v=18';
-import {immunityHits} from './estimates.js?v=16';
+import {levelLabel, deltaLabel, testScore} from './fight-view.js?v=19';
+import {profileModel} from './profile-model.js?v=19';
+import {immunityHits} from './estimates.js?v=17';
 import {autoReadings} from './auto-stats.js';
 import {reportSettings} from './profile-settings.js';
-import {enemyRanges,openingOnly} from './enemy-curve.js?v=12';
+import {enemyRanges,openingOnly} from './enemy-curve.js?v=13';
 import {attackGap,hasSpareHit,makeProjection} from './combat.js?v=9';
 
 export function playerStatus(s) {

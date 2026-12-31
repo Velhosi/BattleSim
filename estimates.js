@@ -110,6 +110,14 @@ export const shaperLog262=Object.freeze({
   // times that up to a whole percent for the high damage check.
   spread:5
 });
+// The 09:05 export is the first 1,736 rows of the 12:29 export.
+// The separate profile has stronger spells than any of the logged fights.
+// Use this run to validate the existing margin, without fitting its mean.
+export const shaperLog261=Object.freeze({
+  strength:739375,hits:261,fights:2982,skipped:2715,
+  avgHit:134.7536125858974e18,minHit:129.66934721259477e18,maxHit:140.06299666363392e18,
+  spread:shaperLog262.spread
+});
 const midShaper=observation('worldshapers_domain',{
   ...shaperLog237,hp:1.1997639144e79,curse:12,mitigation:.993555284950493,
   playerFocus:83184049780389.31,playerWard:6330448939926425,
@@ -166,7 +174,22 @@ export const drownerValidationLogs=Object.freeze([
   {strength:720862,wardLevel:13,hits:261,fights:1985,skipped:1437,
     avgHit:115.67565527213917e18,minHit:111.37804082368351e18,maxHit:119.94701062556438e18,
     minHP:1.09e21,meanHP:2.202362720403025e21,spellSpread:.005,
-    spellChange:Object.freeze({after:1638,increase:.107673,earlyDrift:.002114,lateDrift:.000263})}
+    spellChange:Object.freeze({after:1638,increase:.107673,earlyDrift:.002114,lateDrift:.000263})},
+  // Dec 31, logger 1.4.1. The first sample stops before the long gaps
+  // and changed cast counts. The second ends before six 260-hit fights
+  // with the new spell rank. Count gaps only inside each sample.
+  {strength:721304,wardLevel:13,hits:261,fights:1190,skipped:88,
+    avgHit:118.07844301818598e18,minHit:111.90644719877538e18,maxHit:121.87695890687093e18,
+    minHP:1.4523777406735283e21,meanHP:2.4432037969851015e21,spellSpread:.005,spellDrift:.000906},
+  {strength:721423,wardLevel:13,hits:261,fights:154,skipped:14,
+    avgHit:118.72577076227567e18,minHit:115.52159272389859e18,maxHit:122.88297102036105e18,
+    minHP:1.2924517225871057e21,meanHP:2.3771015484951423e21,spellSpread:.005,spellDrift:.000121},
+  // Kills 537 and 538 have different spell and cast totals. Both
+  // intervals took 261 hits. Only compare spell drift within each one.
+  {strength:721769,wardLevel:13,hits:261,fights:639,skipped:4,
+    avgHit:120.98279145386779e18,minHit:117.31512022647584e18,maxHit:124.6675938044739e18,
+    minHP:.8283924777356898e21,meanHP:1.7912170050213263e21,spellSpread:.005,
+    spellChange:Object.freeze({after:535,increase:.102657,earlyDrift:.000379,lateDrift:.000078})}
 ].map(log=>Object.freeze({...log,spread:drownerLog260.spread})));
 export const drownerAttack260=attackFromLog('maelstroms_eye',{
   ...drownerLog260,playerWard:1.6081731225328586e17,enrage:enrageLimit(0,1),reckless:5,resistance:249
