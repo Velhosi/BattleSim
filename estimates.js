@@ -112,11 +112,13 @@ export const shaperLog262=Object.freeze({
 });
 // The 09:05 export is the first 1,736 rows of the 12:29 export.
 // The separate profile has stronger spells than any of the logged fights.
-// Use this run to validate the existing margin, without fitting its mean.
+// Keep the 5% incoming test. At 261 hits, the profile's effective spell
+// total is about 0.295% above the final logged interval. Allow twice that
+// difference, rounded up, for builds reproducing this attack count.
 export const shaperLog261=Object.freeze({
   strength:739375,hits:261,fights:2982,skipped:2715,
   avgHit:134.7536125858974e18,minHit:129.66934721259477e18,maxHit:140.06299666363392e18,
-  spread:shaperLog262.spread
+  spread:shaperLog262.spread,spellSpread:.6,wardLevel:13
 });
 const midShaper=observation('worldshapers_domain',{
   ...shaperLog237,hp:1.1997639144e79,curse:12,mitigation:.993555284950493,

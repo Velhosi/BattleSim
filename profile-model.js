@@ -1,7 +1,7 @@
 import {drownerLog,drownerLog260,drownerLog754,drownerLog808,drownerValidationLogs,
-  estimateEncounter,incomingScale,simulateBattle,hitProtection,shaperLog230,shaperLog232,shaperLog261,shaperLog262,shaperGrowthChange} from './estimates.js?v=17';
+  estimateEncounter,incomingScale,simulateBattle,hitProtection,shaperLog230,shaperLog232,shaperLog261,shaperLog262,shaperGrowthChange} from './estimates.js?v=18';
 import {enemyHitMultiplier,evaluator,manaState,scenarioFor} from './model.js?v=6';
-import {enemyCurve,enemyRanges} from './enemy-curve.js?v=13';
+import {enemyCurve,enemyRanges} from './enemy-curve.js?v=14';
 import {autoReadings} from './auto-stats.js';
 import {projectionRange,validSpreads} from './combat.js?v=9';
 
@@ -69,25 +69,27 @@ export function profileModel(player,settings={}) {
   const sustained=c.sagittarius && base.fight.hits>c.enrage;
   const nearest=!enemy.provisional && player.Zone==='maelstroms_eye' && sustained
     ? drownerLogs.reduce((a,b)=>Math.abs(level-a.strength)<=Math.abs(level-b.strength)?a:b) : null;
+  const sameTeam=sample=>c.ward===sample.wardLevel && !c.haste && !c.regen &&
+    !c.damagePet && !c.focusPet && !c.resistancePet && !c.immunity && !c.resurrect;
+  function matchesAt(n,sample) {
+    const f=n===level ? base.fight : estimateEncounter(player,automatic,n,enemyCurve(player.Zone,n,c.curse)).fight;
+    return f?.win && f.hits===sample.hits;
+  }
   // Check the loaded build's timing at the reference itself. The later
   // runs used Curse, Poison and Ward, with two different Ward levels.
   function inLoggedInterval(benchmark) {
     if(level<=drownerLog754.strength)return base.fight.hits>=drownerLog.hits;
-    if(benchmark.wardLevel!=null && (c.ward!==benchmark.wardLevel || c.haste || c.regen ||
-        c.damagePet || c.focusPet || c.resistancePet || c.immunity || c.resurrect))return false;
-    const matches=n=>{
-      const f=estimateEncounter(player,automatic,n,enemyCurve(player.Zone,n,c.curse)).fight;
-      return f?.win && f.hits===benchmark.hits;
-    };
-    if(level===benchmark.strength)return base.fight.win && base.fight.hits===benchmark.hits;
-    if(!matches(benchmark.strength))return false;
+    if(benchmark.wardLevel!=null && !sameTeam(benchmark))return false;
+    if(!matchesAt(benchmark.strength,benchmark))return false;
+    if(level===benchmark.strength)return true;
     if(level<benchmark.strength)return base.fight.win && base.fight.hits>=benchmark.hits-1;
-    return matches(level-1);
+    return matchesAt(level-1,benchmark);
   }
+  const sameOffense=base.overflow>0 && base.advantage && c.staff===base.element &&
+    c.aries && c.raging===2 && c.reckless===5 && c.curse===13 && c.poison===13;
   const sameMechanics=nearest && level>=drownerLog.strength &&
     base.fight.hits<=Math.max(drownerLog260.hits,nearest.hits)+1 &&
-    base.overflow>0 && base.advantage && c.staff===base.element &&
-    c.enrage===201 && c.aries && c.raging===2 && c.reckless===5 && c.curse===13 && c.poison===13;
+    sameOffense && c.enrage===201;
   // Between two runs of the same length, a new reference can be closer
   // but already require an extra attack on the older build. Check the
   // other side of this interval before falling back to the wide test.
@@ -100,22 +102,27 @@ export function profileModel(player,settings={}) {
     }
   }
   const benchmark=matched??nearest;
-  const calibrated=Boolean(matched);
-  const defaultSpread=calibrated ? (matched.spellSpread??(level<=717633 ? .005 : .01)) : 1;
-  const spread=settings.spread??defaultSpread;
   // Test the build at the attack growth change. Selecting an easier
   // mob (or dying early on a harder one) should leave this range intact.
   const highShaper=player.Zone==='worldshapers_domain' && c.sagittarius &&
     estimateEncounter(player,automatic,shaperGrowthChange,enemyCurve(player.Zone,shaperGrowthChange,c.curse)).fight?.win;
+  // Check the fixed reference even when the selected mob has changed.
+  // A different team or a different round at the reference keeps ±1%.
+  const shaperMatch=highShaper && sameOffense && c.enrage===200 && c.libra && c.renewing===1 &&
+    sameTeam(shaperLog261) && matchesAt(shaperLog261.strength,shaperLog261);
+  const calibrated=Boolean(matched || shaperMatch);
+  const defaultSpread=matched ? (matched.spellSpread??(level<=717633 ? .005 : .01))
+    : shaperMatch ? shaperLog261.spellSpread : 1;
+  const spread=settings.spread??defaultSpread;
   // Both 10% enrage samples support the same margin. Changing pets
   // changes the example shown, while preserving the preview's tests.
   const ordinaryShaper=player.Zone==='worldshapers_domain' && !c.sagittarius;
-  const highSample=Math.abs(level-shaperLog261.strength)<Math.abs(level-shaperLog262.strength)
+  const highSample=shaperMatch || Math.abs(level-shaperLog261.strength)<Math.abs(level-shaperLog262.strength)
     ? shaperLog261 : shaperLog262;
   const incomingLog=highShaper?highSample:ordinaryShaper?(c.resurrect?shaperLog230:shaperLog232):null;
   const defaultIncoming=benchmark?.spread??incomingLog?.spread??
     (enemy.provisional && sustained?drownerLog260.spread:defaultSpread);
-  const incomingSpread=settings.incomingSpread??(settings.spread==null || spread===1 ? defaultIncoming : spread);
+  const incomingSpread=settings.incomingSpread??(highShaper || settings.spread==null || spread===1 ? defaultIncoming : spread);
   const customRanges=spread!==defaultSpread || incomingSpread!==defaultIncoming;
   const playerWard=100*base.effectiveWard/(base.effectiveWard+enemy.enemyFocus);
   const enemyWard=100*enemy.enemyWard/(enemy.enemyWard+base.effectiveFocus);

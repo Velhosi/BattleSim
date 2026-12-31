@@ -1,9 +1,9 @@
 import {icon, compact, fmt, choice, esc, pct, md} from './ui.js';
 import {mobGain} from './model.js?v=6';
 import {compatibleReports} from './profile-settings.js';
-import {enemyCurve} from './enemy-curve.js?v=13';
+import {enemyCurve} from './enemy-curve.js?v=14';
 import {attackGap,hasSpareHit} from './combat.js?v=9';
-import {immunityHits} from './estimates.js?v=17';
+import {immunityHits} from './estimates.js?v=18';
 
 export function testScore(wins,total) {
   return `${wins}/${total} ${total===1?'test':'tests'} passed`;
@@ -47,7 +47,8 @@ function logComparison(s) {
     const reset=m.fitted && m.customRanges?'<button type="button" class="text-btn" data-act="auto-spread">Restore automatic ranges</button>':'';
     if(m.incomingLog) {
       const sample=m.incomingLog;
-      return `<details class="battle-log">
+      const matched=m.calibrated && sample.spellSpread!=null;
+      return `<details class="battle-log" ${matched?'open':''}>
         <summary>${fmt(sample.fights)} fights at Worldshaper #${fmt(sample.strength)}</summary>
         <p>Each recorded fight took ${sample.hits} hits. Enemy damage averaged ${compact(sample.avgHit,3)} per hit. The highest fight average was ${compact(sample.maxHit,3)} (${pct(sample.maxHit/sample.avgHit)}). The logger missed ${fmt(sample.skipped)} results.</p>
         ${sample.losses?`<p>The reference build with ${sample.referencePet} won ${fmt(sample.fights-sample.losses)} fights and lost ${fmt(sample.losses)}. ${sample.referencePet==='Resurrect'?
@@ -56,6 +57,8 @@ function logComparison(s) {
           Both the Resistance and Resurrect samples support the same ±${sample.spread}% enemy damage test. We use it across Worldshaper pet teams without Sagittarius. Individual rolls can still cause losses.</p>`:
           `<p>Spell damage changed during this run. We use these fights to check the enemy damage range. The ±${sample.spread}% automatic range leaves room above the highest fight average. Higher rolls are still possible.</p>`}
         ${m.base.fight.hits && m.incomingSpread?`<p>At your current mob #${fmt(s.player.Enemy)}, the normal replay averages ${compact(m.base.fight.avgHit,3)} per hit. The high test increases each attack by ${fmt(m.incomingSpread)}%.</p>`:''}
+        ${matched?`<p>Your build also wins in ${sample.hits} hits at #${fmt(sample.strength)}. Automatic checks use ±${sample.spellSpread}% spell damage and ±${sample.spread}% enemy damage. The log only covers that strength.</p>
+          ${m.spread!==1?'<button type="button" class="text-btn" data-act="stress-spread">Test ±1% spell damage</button>':''}`:''}
       </details>`+reset;
     }
     const ref=m.base?.observationLog;
