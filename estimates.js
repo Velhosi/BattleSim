@@ -1,29 +1,18 @@
 import {elements, enrageLimit, zones} from './data.js';
-import {ariesFactor, enemyHitMultiplier, expectedCritMultiplier, manaState} from './model.js';
+import {ariesFactor, enemyHitMultiplier, expectedCritMultiplier, manaState, scenarioFor, weakElement} from './model.js?v=7';
 
-// The original attack samples had Ward removed, but still contained the
-// source build's other damage modifiers. Convert from each zone's reference
-// build to the loaded one. The 1% per resistance point is an approximation.
-const attackReference={
-  worldshapers_domain:{id:85,resistance:97,reckless:0},
-  maelstroms_eye:{id:84,resistance:249,reckless:5},
-  blazing_core:{id:83,resistance:244,reckless:5}
-};
-function attackRatio(reference,reckless,resistance) {
-  return 2**(reckless-reference.reckless)*.99**(resistance-reference.resistance);
+// All attacks use the original sweep's reference units (97 resistance,
+// no Reckless). Normalize log readings once, then apply this build's
+// matching resistance, Reckless and pet once. The 1% per rank is fitted.
+function attackRatio(reckless,resistance) {
+  return 2**reckless*.99**(resistance-97);
 }
 export function incomingScale(player) {
-  const ref=attackReference[player.Zone];
-  if(!ref || !player.combat)return 1;
-  return attackRatio(ref,player.combat.reckless??0,player.TotalBoosts[ref.id]??player.BaseBoosts?.[ref.id]??0)
+  const index=elements.indexOf(zones[player.Zone]?.[1]);
+  if(index<0 || !player.combat)return 1;
+  const id=83+index;
+  return attackRatio(player.combat.reckless??0,player.TotalBoosts[id]??player.BaseBoosts?.[id]??0)
     *.85**(player.combat.resistancePet||0);
-}
-
-// Each zone stores attack in the units of its reference build. Transfer
-// between those units before applying the loaded player's incomingScale.
-export function convertAttack(attack,fromZone,toZone) {
-  const to=attackReference[toZone];
-  return attack*attackRatio(attackReference[fromZone],to.reckless,to.resistance);
 }
 
 // Empirical fit to 220 opening attacks at 200 strengths, after undoing
@@ -34,27 +23,27 @@ export function worldshaperAttack(level) {
   if(!Number.isFinite(level) || level<10000 || level>2000000)return null;
   const divisor=1+Math.max(0,Math.min(level,180000-level))/10000;
   const mean=1.55*level**2*1.0000525**level*1.000005**Math.max(0,level-shaperGrowthChange)/divisor;
-  return mean/attackRatio(attackReference.worldshapers_domain,0,0);
+  return mean/attackRatio(0,0);
 }
 
 // Remove the reference build's enrage and defenses before applying the
 // loaded player's modifiers. Earlier samples used Sagittarius.
-function attackFromLog(zone,{strength,playerWard,hits,enrage,avgHit,reckless,resistance,resistancePet=0,sagittarius=true}) {
+function attackFromLog({strength,playerWard,hits,enrage,avgHit,reckless,resistance,resistancePet=0,sagittarius=true}) {
   const focus=.616*strength**1.4;
   const growth=enemyHitMultiplier({enrage,sagittarius},enrage+1);
   const hitWeight=hits<=enrage?hits:enrage+growth*(growth**(hits-enrage)-1)/(growth-1);
   const opening=avgHit*hits/hitWeight;
   const attack=opening*(playerWard+focus)/focus;
-  return attack/attackRatio(attackReference[zone],reckless,resistance)/.85**resistancePet;
+  return attack/attackRatio(reckless,resistance)/.85**resistancePet;
 }
 
-function observation(zone,reading) {
+function observation(reading) {
   const {strength,hp,curse,mitigation,playerFocus}=reading;
   const ward=playerFocus*mitigation/(1-mitigation);
-  return [strength,hp/.8**curse,ward,attackFromLog(zone,reading)];
+  return [strength,hp/.8**curse,ward,attackFromLog(reading)];
 }
 
-const worldburner=observation('blazing_core',{
+const worldburner=observation({
   strength:675300,hp:1.25e91,curse:12,mitigation:.8842,playerFocus:5.200715192098233e15,
   playerWard:5.431318014149218e16,hits:247,enrage:enrageLimit(0,2),avgHit:16.47e18,reckless:5,resistance:244
 });
@@ -63,7 +52,7 @@ export const worldburnerLevel=worldburner[0];
 // A single Worlddrowner win. The displayed Ward (99.90%) loses too
 // much precision. Infer it from 245 poison ticks, the opening spell and
 // 7.60e62 overkill. Recover average incoming damage from the HP balance.
-const lowerDrowner=observation('maelstroms_eye',{
+const lowerDrowner=observation({
   strength:465400,hp:7.77e66,curse:12,mitigation:.9990472672017593,
   playerFocus:2508551654096.89,playerWard:100746911795741,
   hits:245,enrage:enrageLimit(0,1),avgHit:2.777300511336703e15,reckless:0,resistance:163
@@ -77,7 +66,7 @@ export const shaperLog230=Object.freeze({
   strength:178852,hits:230,fights:786,losses:27,skipped:10,referencePet:'Resurrect',
   avgHit:87178154060.47,minHit:84591823062,maxHit:89229960475,spread:4
 });
-export const shaperAttack230=attackFromLog('worldshapers_domain',{
+export const shaperAttack230=attackFromLog({
   ...shaperLog230,playerWard:53749536146.83382,enrage:200,sagittarius:false,reckless:0,resistance:97
 });
 
@@ -87,7 +76,7 @@ export const shaperLog232=Object.freeze({
   strength:179369,hits:232,fights:2989,losses:6,skipped:164,referencePet:'Resistance',
   avgHit:24097521210.02,minHit:23368588549,maxHit:24773322093,spread:shaperLog230.spread
 });
-export const shaperAttack232=attackFromLog('worldshapers_domain',{
+export const shaperAttack232=attackFromLog({
   ...shaperLog232,playerWard:53749536146.83382,enrage:200,sagittarius:false,
   reckless:0,resistance:97,resistancePet:9
 });
@@ -120,7 +109,7 @@ export const shaperLog261=Object.freeze({
   avgHit:134.7536125858974e18,minHit:129.66934721259477e18,maxHit:140.06299666363392e18,
   spread:shaperLog262.spread,spellSpread:.6,wardLevel:13
 });
-const midShaper=observation('worldshapers_domain',{
+const midShaper=observation({
   ...shaperLog237,hp:1.1997639144e79,curse:12,mitigation:.9935552851948153,
   playerFocus:83184049780389.31,playerWard:6330448939926425,
   enrage:enrageLimit(0,0),reckless:5,resistance:239
@@ -193,11 +182,11 @@ export const drownerValidationLogs=Object.freeze([
     minHP:.8283924777356898e21,meanHP:1.7912170050213263e21,spellSpread:.005,
     spellChange:Object.freeze({after:535,increase:.102657,earlyDrift:.000379,lateDrift:.000078})}
 ].map(log=>Object.freeze({...log,spread:drownerLog260.spread})));
-export const drownerAttack260=attackFromLog('maelstroms_eye',{
+export const drownerAttack260=attackFromLog({
   ...drownerLog260,playerWard:1.6081731225328586e17,enrage:enrageLimit(0,1),reckless:5,resistance:249
 });
 // Retain the HP and Ward fit from the original sample. See README.
-const drownerSample=observation('maelstroms_eye',{
+const drownerSample=observation({
   strength:drownerLog.strength,hp:7.79458e95,curse:13,mitigation:.86359567,
   playerFocus:9.238511473988238e15,playerWard:1.5600269221230294e17,
   hits:drownerLog.hits,enrage:enrageLimit(0,1),avgHit:drownerLog.avgHit,reckless:5,resistance:249
@@ -223,25 +212,25 @@ const worldshaper = [
   [310000,4.32e51,5.928e12,6.749e17], [320000,2.45e52,1.806e13,1.22e18],
   [325000,6.76e52,2.727e13,1.628e18], [350000,1.95e55,1.151e14,6.702e18],
   [400000,4.90e60,6.332e14,1.332e20], midShaper, [600000,3.38e83,1.807e16,9.9e24],
-  observation('worldshapers_domain',{
+  observation({
     strength:650120,hp:1.49e88,curse:12,mitigation:.9174,playerFocus:2.7881825666176455e15,
     playerWard:3.414111776307633e16,hits:258,enrage:enrageLimit(0,0),avgHit:17.51e18,reckless:5,resistance:199
   }),
-  observation('worldshapers_domain',{
+  observation({
     strength:705920,hp:3.62e94,curse:13,mitigation:.8498,playerFocus:9.333072804169584e15,
     playerWard:1.4171089701403722e17,hits:260,enrage:enrageLimit(0,2),avgHit:47.27e18,reckless:5,resistance:274
   }),
   // Provisional. The screen rounded HP to 1.01e98. The poison recurrence,
   // spell count and overkill narrow the estimate (see README). Ward and
   // Focus are from a profile roughly 12 hours after the fight.
-  observation('worldshapers_domain',{
+  observation({
     strength:735725,hp:1.0051e98,curse:13,mitigation:.8368,playerFocus:1.3388161298485596e16,
     playerWard:3.126039652304954e17,hits:262,enrage:enrageLimit(0,0),avgHit:125.61e18,reckless:5,resistance:297
   }),
   [800000,4.06e106,1.154e17,1.062e30]
 ];
 // Interpolate the last segment to the new measurement, keeping the original
-// fit at and below 700k. The automatic forecast continues this segment.
+// fit at and below 700k for independent checks of the original data.
 const worlddrowner = [[660000,3.41746e16],[680000,4.15279e16],[700000,5.00308e16],[drownerLevel,drownerSample[2]]];
 const positive = n => n>0 && Number.isFinite(n) ? n : null;
 
@@ -283,11 +272,10 @@ export function calculateEnemyStats(zone, level, curse=0) {
   return {baseEnemyHP,enemyHP,enemyWard,enemyFocus,rawAttack};
 }
 
-const weakness={fire:'water',water:'nature',nature:'fire'};
 export function calculatePlayerStats(player, settings={}) {
   const b=player.TotalBoosts, c=player.combat??{}, level=player.Level;
-  const target=zones[player.Zone]?.[1];
-  const element=weakness[target] || settings.element || player.MagicType;
+  const weakness=weakElement(player);
+  const element=weakness || settings.element || scenarioFor(player).element;
   // This view describes the loaded build, without hypothetical changes.
   const m=manaState(player,{...settings,element,extraConduit:0});
   const {attacksPerRound,spellsPerRound,secondsPerRound,spellRank,logUsage}=m;
@@ -306,7 +294,7 @@ export function calculatePlayerStats(player, settings={}) {
   const healing=positive(baseHealing*(1+(c.renewing||0)));
   const effectiveWard=positive(b[9]*(b[46]||1)*1.2**(c.ward||0));
   const effectiveFocus=positive(b[5]*(b[47]||1)*1.2**(c.focusPet||0));
-  return {element,advantage:weakness[target]===element,spellRank,maxHP,maxMana:positive(m.maxMana),
+  return {element,advantage:weakness===element,spellRank,maxHP,maxMana:positive(m.maxMana),
     shieldSize,healing,effectiveWard,effectiveFocus,attacksPerRound,spellsPerRound,
     critsPerRound:spellsPerRound*Math.max(0,(b[42]??1)-1),secondsPerRound,logUsage,
     manaUsage:Math.exp(logUsage),overflow,costPerRound,manaRestored};

@@ -1,4 +1,4 @@
-import {affordableIncrement, allocate, ariesFactor, compareGain, cost, enemyHitMultiplier, evaluator, mobGain} from './model.js?v=6';
+import {affordableIncrement, allocate, ariesFactor, compareGain, cost, enemyHitMultiplier, evaluator, mobGain} from './model.js?v=7';
 
 // Enemy growth is a local fit to two victories on the same build. Work in
 // fractions of the upper fight's health so late-game HP never becomes a counter.

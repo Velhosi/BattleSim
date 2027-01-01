@@ -1,9 +1,9 @@
 import {drownerLog,drownerLog260,drownerLog754,drownerLog808,drownerValidationLogs,
-  estimateEncounter,incomingScale,simulateBattle,hitProtection,shaperLog230,shaperLog232,shaperLog261,shaperLog262,shaperGrowthChange} from './estimates.js?v=19';
-import {enemyHitMultiplier,evaluator,manaState,scenarioFor} from './model.js?v=6';
-import {enemyCurve,enemyRanges} from './enemy-curve.js?v=15';
+  estimateEncounter,incomingScale,simulateBattle,hitProtection,shaperLog230,shaperLog232,shaperLog261,shaperLog262,shaperGrowthChange} from './estimates.js?v=20';
+import {enemyHitMultiplier,evaluator,manaState,scenarioFor} from './model.js?v=7';
+import {enemyCurve,enemyRanges} from './enemy-curve.js?v=16';
 import {autoReadings} from './auto-stats.js?v=2';
-import {projectionRange,validSpreads} from './combat.js?v=9';
+import {projectionRange,validSpreads} from './combat.js?v=10';
 
 const drownerLogs=[drownerLog,drownerLog260,drownerLog754,drownerLog808,...drownerValidationLogs];
 
@@ -67,7 +67,11 @@ export function profileModel(player,settings={}) {
   // Compare with the nearest run. Never substitute its damage for the
   // loaded build's actual Ward, resistance or number of enemy attacks.
   const sustained=c.sagittarius && base.fight.hits>c.enrage;
-  const nearest=!enemy.provisional && player.Zone==='maelstroms_eye' && sustained
+  // A build that wins at the growth change uses the higher damage range
+  // even if the selected target is lower. The boss element doesn't set it.
+  const highBuild=c.sagittarius &&
+    estimateEncounter(player,automatic,shaperGrowthChange,enemyCurve(player.Zone,shaperGrowthChange,c.curse)).fight?.win;
+  const nearest=!highBuild && level>=715900 && level<shaperGrowthChange && sustained
     ? drownerLogs.reduce((a,b)=>Math.abs(level-a.strength)<=Math.abs(level-b.strength)?a:b) : null;
   const sameTeam=sample=>c.ward===sample.wardLevel && !c.haste && !c.regen &&
     !c.damagePet && !c.focusPet && !c.resistancePet && !c.immunity && !c.resurrect;
@@ -102,13 +106,9 @@ export function profileModel(player,settings={}) {
     }
   }
   const benchmark=matched??nearest;
-  // Test the build at the attack growth change. Selecting an easier
-  // mob (or dying early on a harder one) should leave this range intact.
-  const highShaper=player.Zone==='worldshapers_domain' && c.sagittarius &&
-    estimateEncounter(player,automatic,shaperGrowthChange,enemyCurve(player.Zone,shaperGrowthChange,c.curse)).fight?.win;
   // Check the fixed reference even when the selected mob has changed.
   // A different team or a different round at the reference keeps ±1%.
-  const shaperMatch=highShaper && sameOffense && c.enrage===200 && c.libra && c.renewing===1 &&
+  const shaperMatch=highBuild && sameOffense && c.enrage===200 && c.libra && c.renewing===1 &&
     sameTeam(shaperLog261) && matchesAt(shaperLog261.strength,shaperLog261);
   const calibrated=Boolean(matched || shaperMatch);
   const defaultSpread=matched ? (matched.spellSpread??(level<=717633 ? .005 : .01))
@@ -116,13 +116,11 @@ export function profileModel(player,settings={}) {
   const spread=settings.spread??defaultSpread;
   // Both 10% enrage samples support the same margin. Changing pets
   // changes the example shown, while preserving the preview's tests.
-  const ordinaryShaper=player.Zone==='worldshapers_domain' && !c.sagittarius;
   const highSample=shaperMatch || Math.abs(level-shaperLog261.strength)<Math.abs(level-shaperLog262.strength)
     ? shaperLog261 : shaperLog262;
-  const incomingLog=highShaper?highSample:ordinaryShaper?(c.resurrect?shaperLog230:shaperLog232):null;
-  const defaultIncoming=benchmark?.spread??incomingLog?.spread??
-    (enemy.provisional && sustained?drownerLog260.spread:defaultSpread);
-  const incomingSpread=settings.incomingSpread??(highShaper || settings.spread==null || spread===1 ? defaultIncoming : spread);
+  const incomingLog=highBuild?highSample:!c.sagittarius?(c.resurrect?shaperLog230:shaperLog232):null;
+  const defaultIncoming=incomingLog?.spread??benchmark?.spread??(sustained?drownerLog260.spread:defaultSpread);
+  const incomingSpread=settings.incomingSpread??(highBuild || settings.spread==null || spread===1 ? defaultIncoming : spread);
   const customRanges=spread!==defaultSpread || incomingSpread!==defaultIncoming;
   const playerWard=100*base.effectiveWard/(base.effectiveWard+enemy.enemyFocus);
   const enemyWard=100*enemy.enemyWard/(enemy.enemyWard+base.effectiveFocus);

@@ -15,11 +15,13 @@ export const defaults = {
   enemyWard:80, playerWard:80, rounds:110, hit:1, regen:0, manaRatio:0,
   conduit:0, extraConduit:0, wisdom:0, resonance:0, overflow:0,
 };
+export function weakElement(player) {
+  return ({nature:'fire',fire:'water',water:'nature'})[zones[player.Zone]?.[1]];
+}
 export function scenarioFor(player) {
-  const ranked = [...elements].sort((a,b) => (player.BaseBoosts[21+elements.indexOf(b)] || 0) -
-    (player.BaseBoosts[21+elements.indexOf(a)] || 0));
+  const rank=element=>player.BaseBoosts?.[21+elements.indexOf(element)]||0;
   const enemy=zones[player.Zone]?.[1] || 'mixed';
-  const element=({nature:'fire',fire:'water',water:'nature'})[enemy] || player.MagicType || ranked[0];
+  const element=weakElement(player) || player.MagicType || [...elements].sort((a,b)=>rank(b)-rank(a))[0];
   return {...defaults, sizes:{}, element, enemy};
 }
 
@@ -133,7 +135,7 @@ export const conduitLogCost = level => level*Math.log10(.96);
 // through the Overflow calculation, even when displayed usage rounds to zero.
 export function calculateManaUsage(player, settings={}) {
   const b=player.TotalBoosts;
-  const id=21+elements.indexOf(settings.element || player.MagicType);
+  const id=21+elements.indexOf(settings.element || scenarioFor(player).element);
   const spellRank=b[id]??player.BaseBoosts?.[id]??0;
   const haste=(b[44]||1)*1.2**(player.combat?.haste||0);
   const attacksPerRound=haste*(b[50]||1);

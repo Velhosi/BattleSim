@@ -1,4 +1,4 @@
-import {expectedCritMultiplier, manaReserve, manaState} from './model.js';
+import {expectedCritMultiplier, manaReserve, manaState} from './model.js?v=7';
 
 const stats = [40,41,42,43,44,45,46,47,48,49,50];
 const range = Array.from({length:9},(_,i)=>i);

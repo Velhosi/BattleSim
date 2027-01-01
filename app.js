@@ -1,18 +1,18 @@
 import {lookup,playerPath} from './lookup.js?v=2';
 import {items, sample, samplePrices, marketSnapshot, readPlayer, parseAmount} from './data.js?v=2';
-import {scenarioFor, upgrades, rankOptions, evaluator, maxSize, manaState} from './model.js?v=6';
-import {capture, combatKeys, makeProjection} from './combat.js?v=9';
+import {scenarioFor, weakElement, upgrades, rankOptions, evaluator, maxSize, manaState} from './model.js?v=7';
+import {capture, combatKeys, makeProjection} from './combat.js?v=10';
 import {parseBattleLog} from './log-parser.js';
-import {fightPage, reportDialog} from './fight-view.js?v=21';
-import {profileModel} from './profile-model.js?v=21';
-import {compatibleReports,loadProfileSettings,reportSettings} from './profile-settings.js';
-import {profileEncounter} from './estimate-view.js?v=19';
-import {openingOnly} from './enemy-curve.js?v=15';
-import {forInvestments, nextUpgrades, nextShardUpgrades} from './forecast.js?v=6';
-import {optimizePinnacle} from './pinnacle.js';
+import {fightPage, reportDialog} from './fight-view.js?v=22';
+import {profileModel} from './profile-model.js?v=22';
+import {compatibleReports,loadProfileSettings,reportSettings} from './profile-settings.js?v=2';
+import {profileEncounter} from './estimate-view.js?v=20';
+import {openingOnly} from './enemy-curve.js?v=16';
+import {forInvestments, nextUpgrades, nextShardUpgrades} from './forecast.js?v=7';
+import {optimizePinnacle} from './pinnacle.js?v=2';
 import {optimizePets} from './pets.js?v=2';
 import {icon, esc, fmt} from './ui.js';
-import * as view from './planner.js?v=21';
+import * as view from './planner.js?v=22';
 
 const $ = sel=>document.querySelector(sel);
 const dialog=$('dialog');
@@ -127,7 +127,7 @@ function profile() {
   const messages=[s.warning,s.combatWarning,view.marginWarning(s.currentFight),s.model?.projectionNote];
   if(s.model?.calibrated && s.model.customRanges)messages.push('Custom damage ranges are active. Choose Restore automatic ranges in Battle simulator to use the log estimates.');
   if(s.player.ActionType && s.player.ActionType!=='battle') messages.push('This profile is gathering. Load it again with battle gear equipped for better estimates.');
-  if(!s.player.MagicType) messages.push('Using the highest trained spell. Check the element in Battle simulator.');
+  if(!s.player.MagicType && !weakElement(s.player)) messages.push('Using the highest trained spell. Check the element in Battle simulator.');
   if(s.marketSource==='Example') messages.push('Using example prices. Update them under Market prices.');
   if(Object.keys(s.overrides).length && s.tab!=='market') messages.push('Using your custom market prices.');
   if(s.settings.extraConduit) messages.push('Testing '+fmt(s.settings.extraConduit)+' additional Conduit levels. The guild cost is excluded.');

@@ -1,9 +1,9 @@
-import {icon, compact, fmt, choice, esc, pct, md} from './ui.js';
-import {mobGain} from './model.js?v=6';
-import {compatibleReports} from './profile-settings.js';
-import {enemyCurve} from './enemy-curve.js?v=15';
-import {attackGap,hasSpareHit} from './combat.js?v=9';
-import {immunityHits} from './estimates.js?v=19';
+import {icon, compact, fmt, choice, esc, pct, md, cap} from './ui.js';
+import {mobGain} from './model.js?v=7';
+import {compatibleReports} from './profile-settings.js?v=2';
+import {enemyCurve} from './enemy-curve.js?v=16';
+import {attackGap,hasSpareHit} from './combat.js?v=10';
+import {immunityHits} from './estimates.js?v=20';
 
 export function testScore(wins,total) {
   return `${wins}/${total} ${total===1?'test':'tests'} passed`;
@@ -54,7 +54,7 @@ function logComparison(s) {
         ${sample.losses?`<p>The reference build with ${sample.referencePet} won ${fmt(sample.fights-sample.losses)} fights and lost ${fmt(sample.losses)}. ${sample.referencePet==='Resurrect'?
           'Resurrect can trigger on different turns even with the same average damage.':
           'Every loss occurred on the usual final attack.'}
-          Both the Resistance and Resurrect samples support the same ±${sample.spread}% enemy damage test. We use it across Worldshaper pet teams without Sagittarius. Individual rolls can still cause losses.</p>`:
+          Both the Resistance and Resurrect samples support the same ±${sample.spread}% enemy damage test. We use it across all three bosses for teams without Sagittarius. Individual rolls can still cause losses.</p>`:
           `<p>Spell damage changed during this run. We use these fights to check the enemy damage range. The ±${sample.spread}% automatic range leaves room above the highest fight average. Higher rolls are still possible.</p>`}
         ${m.base.fight.hits && m.incomingSpread?`<p>At your current mob #${fmt(s.player.Enemy)}, the normal replay averages ${compact(m.base.fight.avgHit,3)} per hit. The high test increases each attack by ${fmt(m.incomingSpread)}%.</p>`:''}
         ${matched?`<p>Your build also wins in ${sample.hits} hits at #${fmt(sample.strength)}. Automatic checks use ±${sample.spellSpread}% spell damage and ±${sample.spread}% enemy damage. The log only covers that strength.</p>
@@ -127,7 +127,8 @@ function controls(s) {
     <section class="panel reports">
       <h2>${icon('guide')}${m.fitted?'Automatic simulation':'Battle reports'}</h2>
       ${enrageSummary(c)}
-      ${m.fitted?`<p>${esc(m.source)} · ${fmt(m.minStrength)}–${fmt(m.maxStrength)}. The current mob and combat stats come from this profile.</p>
+      ${m.fitted?`<p>${esc(m.source)} · ${fmt(m.minStrength)}–${fmt(m.maxStrength)}.</p>
+      <p>This matchup uses your ${esc(cap(m.readings.element))} spell and ${esc(cap(m.readings.enemy))} resistance.</p>
       <p>${m.base.shieldSize?'Shield '+compact(m.base.shieldSize)+' · ':''}Mana regen ${compact(m.readings.manaRegen)}/s. Both are estimated unless you entered readings.</p>
       <details><summary>Optional calibration</summary>
         <p>Use two victories to compare your own measured enemy scaling. Loading a player always returns to automatic simulation.</p>

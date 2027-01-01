@@ -1,5 +1,5 @@
-import {scenarioFor} from './model.js';
-import {settingsDefaults} from './combat.js';
+import {scenarioFor} from './model.js?v=7';
+import {settingsDefaults} from './combat.js?v=10';
 
 // Preserve purchase sizes, personal preferences and explicit readings. An
 // old replay or a hypothetical upgrade must not replace a new API build.

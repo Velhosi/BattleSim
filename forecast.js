@@ -1,6 +1,6 @@
-import {compareEfficiency, cost, costPerLevel, maxSize, mobGain, quantity} from './model.js?v=6';
+import {compareEfficiency, cost, costPerLevel, maxSize, mobGain, quantity} from './model.js?v=7';
 
-// Give all purchase comparisons the dashboard's exact one-hit target.
+// Give all purchase comparisons the dashboard's attack-based target.
 // Keep the stepped win limit available for the separate gear comparison.
 export function forInvestments(model) {
   if(!model || model.purchaseGoal==='recommended')return model;

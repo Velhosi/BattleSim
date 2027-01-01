@@ -1,6 +1,6 @@
-import {estimateEncounter} from './estimates.js?v=19';
+import {estimateEncounter} from './estimates.js?v=20';
 import {autoReadings} from './auto-stats.js?v=2';
-import {enemyCurve,openingOnly} from './enemy-curve.js?v=15';
+import {enemyCurve,openingOnly} from './enemy-curve.js?v=16';
 import {compact,esc,fmt} from './ui.js';
 
 const enemies={worldshapers_domain:'Worldshaper',maelstroms_eye:'Worlddrowner',blazing_core:'Worldburner'};
@@ -59,6 +59,6 @@ export function profileEncounter(s) {
     <div class="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4">
       ${rows.map(([k,v])=>`<div><small class="mb-1">${k}</small>${v}</div>`).join('')}
     </div>
-    <p class="mb-0">Opening damage assumes full mana. Shield size and mana regeneration use readings when available. Enemy damage varies. Rankings use ${model?.fitted?'the fitted '+title+' curve and the selected damage range':model?'your optional battle reports':'available combat data'}.</p>
+    <p class="mb-0">Opening damage assumes full mana. Shield size and mana regeneration use readings when available. Enemy damage varies. Rankings use ${model?.fitted?'the shared boss stats and the selected damage range':model?'your optional battle reports':'available combat data'}.</p>
   </section>`;
 }
