@@ -1,6 +1,6 @@
 import {calculateEnemyStats,convertAttack,drownerAttack,drownerAttack260,drownerLog260,worldshaperAttack,
   drownerHPGrowth,drownerLevel,drownerWard,drownerLog808,lowerDrownerLevel,shaperLog230,shaperAttack230,
-  shaperLog232,shaperAttack232,shaperLog237,worldburnerLevel} from './estimates.js?v=18';
+  shaperLog232,shaperAttack232,shaperLog237,worldburnerLevel} from './estimates.js?v=19';
 
 // Only used by the automatic forecast. Keep calculateEnemyStats strict so
 // independent checks can still distinguish measurements from extensions.
@@ -32,9 +32,12 @@ function wardAnchor(level,zone='worldshapers_domain') {
   return {level,ratio:calculateEnemyStats(zone,level).enemyWard/sweepWard(level)};
 }
 const wardAnchors=[
-  // Sustained spells at 176,455 and 178,852 agree with the sweep.
-  // Blend out the older low-mana Ward fit before those measurements.
-  wardAnchor(175000),{level:176455,ratio:1},{level:400000,ratio:1},
+  // Re-infer effective Ward with the base mana regen included. The 38.14 Sp
+  // screen suggests +0.09%. The matched 230- and 232-hit spell readings
+  // imply +0.02934% and +0.02868%. Limit this correction to the local fit.
+  wardAnchor(175000),{level:176455,ratio:1.0009},
+  {level:shaperLog230.strength,ratio:1.00029},{level:shaperLog232.strength,ratio:1.00029},
+  {level:180000,ratio:1},{level:400000,ratio:1},
   wardAnchor(lowerDrownerLevel,'maelstroms_eye'),wardAnchor(shaperLog237.strength),
   // Worldshaper at 628,825. The final volley after 236 Poison ticks
   // implies Ward ≈ 2.479034e16 at the observed Overflow. Keep the

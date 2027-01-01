@@ -1,9 +1,9 @@
 import {icon, compact, fmt, choice, esc, pct, md} from './ui.js';
 import {mobGain} from './model.js?v=6';
 import {compatibleReports} from './profile-settings.js';
-import {enemyCurve} from './enemy-curve.js?v=14';
+import {enemyCurve} from './enemy-curve.js?v=15';
 import {attackGap,hasSpareHit} from './combat.js?v=9';
-import {immunityHits} from './estimates.js?v=18';
+import {immunityHits} from './estimates.js?v=19';
 
 export function testScore(wins,total) {
   return `${wins}/${total} ${total===1?'test':'tests'} passed`;

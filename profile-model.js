@@ -1,8 +1,8 @@
 import {drownerLog,drownerLog260,drownerLog754,drownerLog808,drownerValidationLogs,
-  estimateEncounter,incomingScale,simulateBattle,hitProtection,shaperLog230,shaperLog232,shaperLog261,shaperLog262,shaperGrowthChange} from './estimates.js?v=18';
+  estimateEncounter,incomingScale,simulateBattle,hitProtection,shaperLog230,shaperLog232,shaperLog261,shaperLog262,shaperGrowthChange} from './estimates.js?v=19';
 import {enemyHitMultiplier,evaluator,manaState,scenarioFor} from './model.js?v=6';
-import {enemyCurve,enemyRanges} from './enemy-curve.js?v=14';
-import {autoReadings} from './auto-stats.js';
+import {enemyCurve,enemyRanges} from './enemy-curve.js?v=15';
+import {autoReadings} from './auto-stats.js?v=2';
 import {projectionRange,validSpreads} from './combat.js?v=9';
 
 const drownerLogs=[drownerLog,drownerLog260,drownerLog754,drownerLog808,...drownerValidationLogs];

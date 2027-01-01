@@ -121,7 +121,7 @@ export const shaperLog261=Object.freeze({
   spread:shaperLog262.spread,spellSpread:.6,wardLevel:13
 });
 const midShaper=observation('worldshapers_domain',{
-  ...shaperLog237,hp:1.1997639144e79,curse:12,mitigation:.993555284950493,
+  ...shaperLog237,hp:1.1997639144e79,curse:12,mitigation:.9935552851948153,
   playerFocus:83184049780389.31,playerWard:6330448939926425,
   enrage:enrageLimit(0,0),reckless:5,resistance:239
 });

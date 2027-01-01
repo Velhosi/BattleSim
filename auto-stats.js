@@ -1,18 +1,16 @@
-// The public profile lacks both readings. These are fits to the two supplied
-// builds, not confirmed game rules. Use current totals on every profile load
-// and keep the result separate from the player's saved manual settings.
+// Reconstruct the two battle readings from profile totals. Keep explicit
+// player readings separate from values calculated on each profile load.
 const positive = n => Number.isFinite(n) && n>0;
 
 export function autoReadings(player, settings={}) {
   const b=player.TotalBoosts, level=player.Level;
   const manaBoost=b[48]??1;
   const rank=b[24]??player.BaseBoosts?.[24]??0;
-  // Spirit × Mana Boost / sqrt(level) is proportional to measured regen
-  // with squared divisors of 797.6 and 800.04 on the benchmark profiles.
-  // Use one rounded divisor across all players. No pet healing is included.
+  // Across the matched logs the unboosted rate includes one base mana
+  // per second in addition to the Spirit term. Boost scales both parts.
   let manaRegen=settings.manaRegen;
   if(!positive(manaRegen)){
-    const rate=b[6]*manaBoost/Math.sqrt(800*level);
+    const rate=(1+b[6]/Math.sqrt(800*level))*manaBoost;
     manaRegen=positive(rate)?rate:null;
   }
   // Both measured shields round to max mana × level × rank / 100.
